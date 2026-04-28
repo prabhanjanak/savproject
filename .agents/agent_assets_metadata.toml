@@ -1,0 +1,20 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "3219OxRsiQyJcUEzHgTKa"
+uri = "file://exports/sankara-fellowship.zip"
+type = "unspecified"
+title = "Sankara Fellowship Platform — full source (zip)"
+
+[[outputs]]
+id = "K0d6G5G5rFgQa9LM1xdYp"
+uri = "file://LOCAL_SETUP.md"
+type = "text"
+title = "How to run on your laptop"
+
+[[outputs]]
+id = "q4g2bOMHS1ZCgQQG0tpaK"
+uri = "file://DOMAIN_DEPLOYMENT.md"
+type = "text"
+title = "How to host on sankaraeye.com"
