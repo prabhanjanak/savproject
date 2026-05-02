@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loader2, Eye, EyeOff, HelpCircle, PhoneCall } from "lucide-react";
-import VantaBackground from "@/components/VantaBackground";
+import ParticleCanvas from "@/components/ParticleCanvas";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -33,8 +33,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
-      <VantaBackground color={0x0b1f3a} shininess={60} waveHeight={18} waveSpeed={0.8} zoom={0.9} />
+    <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a]">
+      <ParticleCanvas count={80} color="255, 122, 0" connectionColor="255, 159, 67" maxDistance={140} />
 
       <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="text-center space-y-3">

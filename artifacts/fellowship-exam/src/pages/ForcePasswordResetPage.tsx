@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, KeyRound, Eye, EyeOff, CheckCircle2 } from "lucide-react";
-import VantaBackground from "@/components/VantaBackground";
+import ParticleCanvas from "@/components/ParticleCanvas";
 
 export default function ForcePasswordResetPage() {
   const { user, refreshUser, logout } = useAuth();
@@ -41,15 +41,15 @@ export default function ForcePasswordResetPage() {
 
   if (done) {
     return (
-      <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
-        <VantaBackground color={0x0b1f3a} shininess={60} waveHeight={18} waveSpeed={0.8} zoom={0.9} />
+      <div className="min-h-screen relative flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4 overflow-hidden">
+        <ParticleCanvas count={60} color="34, 197, 94" connectionColor="34, 197, 94" maxDistance={120} />
         <Card className="relative z-10 w-full max-w-md border-0 shadow-2xl backdrop-blur-sm bg-card/90">
           <CardContent className="flex flex-col items-center py-12 text-center gap-4">
             <div className="h-16 w-16 rounded-full bg-green-100 flex items-center justify-center">
               <CheckCircle2 className="h-9 w-9 text-green-600" />
             </div>
             <h2 className="text-xl font-bold">Password Changed!</h2>
-            <p className="text-muted-foreground text-sm">Your password has been updated successfully. You can now access the system.</p>
+            <p className="text-muted-foreground text-sm">Your password has been updated successfully.</p>
             <Button className="mt-2" onClick={() => window.location.reload()}>Continue to Dashboard</Button>
           </CardContent>
         </Card>
@@ -58,8 +58,8 @@ export default function ForcePasswordResetPage() {
   }
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
-      <VantaBackground color={0x0b1f3a} shininess={60} waveHeight={18} waveSpeed={0.8} zoom={0.9} />
+    <div className="min-h-screen relative flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4 overflow-hidden">
+      <ParticleCanvas count={80} color="255, 122, 0" connectionColor="255, 159, 67" maxDistance={140} />
 
       <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="text-center space-y-3">
