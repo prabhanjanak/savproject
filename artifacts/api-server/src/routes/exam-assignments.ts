@@ -76,7 +76,6 @@ router.put(
         .map((examId) => ({
           candidateId,
           examId,
-          assignedBy: req.user!.userId,
         }));
       if (toInsert.length > 0) {
         await db.insert(candidateExamAssignmentsTable).values(toInsert);

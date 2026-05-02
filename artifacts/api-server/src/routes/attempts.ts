@@ -5,9 +5,9 @@ import {
   candidatesTable,
   examsTable,
   questionsTable,
-  optionsTable,
   examAttemptsTable,
-  attemptAnswersTable,
+  examAnswersTable,
+  candidateExamAssignmentsTable,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middleware/auth";
 
@@ -18,11 +18,8 @@ async function buildAttemptInProgress(attemptId: number) {
   if (!a) return null;
   const [exam] = await db.select().from(examsTable).where(eq(examsTable.id, a.examId));
   if (!exam) return null;
-  const ids = (a.questionIds as number[]) ?? [];
   const qs = await db.select().from(questionsTable).where(eq(questionsTable.examId, a.examId));
-  const orderedQs = ids.map((qid) => qs.find((q) => q.id === qid)).filter((q): q is typeof qs[number] => Boolean(q));
-  const opts = await db.select().from(optionsTable);
-  const answers = await db.select().from(attemptAnswersTable).where(eq(attemptAnswersTable.attemptId, attemptId));
+  const answers = await db.select().from(examAnswersTable).where(eq(examAnswersTable.attemptId, attemptId));
   return {
     id: a.id,
     examId: a.examId,
@@ -30,23 +27,15 @@ async function buildAttemptInProgress(attemptId: number) {
     examKind: exam.kind,
     durationMinutes: exam.durationMinutes,
     startedAt: a.startedAt.toISOString(),
-    deadline: a.deadline.toISOString(),
     submittedAt: a.submittedAt?.toISOString() ?? null,
-    questions: orderedQs.map((q) => ({
+    questions: qs.map((q) => ({
       id: q.id,
-      kind: q.kind,
-      body: q.body,
-      marks: q.marks,
-      pairId: q.pairId,
-      options: opts.filter((o) => o.questionId === q.id).sort((x, y) => x.position - y.position).map((o) => ({
-        id: o.id,
-        body: o.body,
-      })),
+      text: q.text,
+      choices: q.choices,
     })),
     savedAnswers: answers.map((ans) => ({
       questionId: ans.questionId,
-      optionId: ans.optionId,
-      numericValue: ans.numericValue,
+      selectedIndex: ans.selectedIndex,
     })),
   };
 }
@@ -58,8 +47,6 @@ router.post("/attempts/start", requireAuth, requireRole("student"), async (req, 
   const [exam] = await db.select().from(examsTable).where(eq(examsTable.id, examId));
   if (!exam) { res.status(404).json({ error: "Exam not found" }); return; }
 
-  // Enforce: this student must be assigned to this exam by the coordinator
-  const { candidateExamAssignmentsTable } = await import("@workspace/db");
   const [assignment] = await db.select().from(candidateExamAssignmentsTable).where(
     and(
       eq(candidateExamAssignmentsTable.candidateId, c.id),
@@ -67,7 +54,7 @@ router.post("/attempts/start", requireAuth, requireRole("student"), async (req, 
     ),
   );
   if (!assignment) {
-    res.status(403).json({ error: "You are not assigned to this exam. Please contact your coordinator." });
+    res.status(403).json({ error: "You are not assigned to this exam." });
     return;
   }
 
@@ -86,20 +73,13 @@ router.post("/attempts/start", requireAuth, requireRole("student"), async (req, 
     return;
   }
 
-  const allQs = await db.select().from(questionsTable).where(eq(questionsTable.examId, examId));
-  const shuffled = [...allQs].sort(() => Math.random() - 0.5);
-  const picked = shuffled.slice(0, Math.min(exam.totalQuestions, shuffled.length));
-  const deadline = new Date(Date.now() + exam.durationMinutes * 60 * 1000);
-
   const [att] = await db.insert(examAttemptsTable).values({
     candidateId: c.id,
     examId,
-    questionIds: picked.map((q) => q.id),
-    deadline,
+    maxScore: exam.totalQuestions,
   }).returning();
   if (!att) { res.status(500).json({ error: "Failed" }); return; }
 
-  await db.update(candidatesTable).set({ status: "exam_pending" }).where(eq(candidatesTable.id, c.id));
   const out = await buildAttemptInProgress(att.id);
   res.json(out);
 });
@@ -113,25 +93,14 @@ router.get("/attempts/:attemptId", requireAuth, async (req, res) => {
 
 router.post("/attempts/:attemptId/answer", requireAuth, requireRole("student"), async (req, res) => {
   const attemptId = Number(req.params["attemptId"]);
-  const { questionId, optionId, numericValue } = req.body as {
-    questionId: number;
-    optionId?: number | null;
-    numericValue?: number | null;
-  };
-  const existing = await db.select().from(attemptAnswersTable).where(
-    and(eq(attemptAnswersTable.attemptId, attemptId), eq(attemptAnswersTable.questionId, questionId)),
+  const { questionId, selectedIndex } = req.body as { questionId: number; selectedIndex: number | null };
+  const existing = await db.select().from(examAnswersTable).where(
+    and(eq(examAnswersTable.attemptId, attemptId), eq(examAnswersTable.questionId, questionId)),
   );
   if (existing.length > 0) {
-    await db.update(attemptAnswersTable)
-      .set({ optionId: optionId ?? null, numericValue: numericValue ?? null })
-      .where(eq(attemptAnswersTable.id, existing[0]!.id));
+    await db.update(examAnswersTable).set({ selectedIndex: selectedIndex ?? null }).where(eq(examAnswersTable.id, existing[0]!.id));
   } else {
-    await db.insert(attemptAnswersTable).values({
-      attemptId,
-      questionId,
-      optionId: optionId ?? null,
-      numericValue: numericValue ?? null,
-    });
+    await db.insert(examAnswersTable).values({ attemptId, questionId, selectedIndex: selectedIndex ?? null });
   }
   res.json({ ok: true });
 });
@@ -141,71 +110,25 @@ router.post("/attempts/:attemptId/submit", requireAuth, requireRole("student"), 
   const [att] = await db.select().from(examAttemptsTable).where(eq(examAttemptsTable.id, attemptId));
   if (!att) { res.status(404).json({ error: "Not found" }); return; }
   if (att.submittedAt) {
-    res.json({
-      id: att.id,
-      examId: att.examId,
-      score: att.score ?? 0,
-      maxScore: att.maxScore ?? 0,
-      submittedAt: att.submittedAt.toISOString(),
-    });
+    res.json({ id: att.id, examId: att.examId, score: att.score ?? 0, maxScore: att.maxScore ?? 0, submittedAt: att.submittedAt.toISOString() });
     return;
   }
 
-  const [exam] = await db.select().from(examsTable).where(eq(examsTable.id, att.examId));
-  if (!exam) { res.status(404).json({ error: "Exam not found" }); return; }
-  const ids = (att.questionIds as number[]) ?? [];
   const qs = await db.select().from(questionsTable).where(eq(questionsTable.examId, att.examId));
-  const opts = await db.select().from(optionsTable);
-  const answers = await db.select().from(attemptAnswersTable).where(eq(attemptAnswersTable.attemptId, attemptId));
+  const answers = await db.select().from(examAnswersTable).where(eq(examAnswersTable.attemptId, attemptId));
 
   let score = 0;
-  let maxScore = 0;
-  for (const qid of ids) {
-    const q = qs.find((x) => x.id === qid);
-    if (!q) continue;
-    maxScore += q.marks;
-    const ans = answers.find((a) => a.questionId === qid);
+  const maxScore = qs.length;
+  for (const q of qs) {
+    const ans = answers.find((a) => a.questionId === q.id);
     if (!ans) continue;
-    if (q.kind === "mcq" || q.kind === "psychometric_mcq") {
-      if (ans.optionId != null) {
-        const opt = opts.find((o) => o.id === ans.optionId);
-        if (opt?.isCorrect) score += q.marks;
-        else if (opt?.score != null) score += opt.score;
-      }
-    } else if (q.kind === "psychometric_scale") {
-      if (ans.numericValue != null) score += ans.numericValue;
-    } else if (q.kind === "psychometric_paired" || q.kind === "psychometric_conditional") {
-      if (ans.optionId != null) {
-        const opt = opts.find((o) => o.id === ans.optionId);
-        if (opt?.score != null) score += opt.score;
-      }
-    }
+    if (ans.selectedIndex === q.correctIndex) score++;
   }
 
   const submittedAt = new Date();
-  await db.update(examAttemptsTable).set({
-    submittedAt,
-    score,
-    maxScore,
-  }).where(eq(examAttemptsTable.id, attemptId));
+  await db.update(examAttemptsTable).set({ submittedAt, score, maxScore }).where(eq(examAttemptsTable.id, attemptId));
 
-  // Update candidate status
-  const [c] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, att.candidateId));
-  if (c) {
-    const allAttempts = await db.select().from(examAttemptsTable).where(eq(examAttemptsTable.candidateId, c.id));
-    const completed = allAttempts.filter((a) => a.submittedAt != null);
-    await db.update(candidatesTable).set({
-      status: completed.length > 0 ? "exam_completed" : "exam_pending",
-    }).where(eq(candidatesTable.id, c.id));
-  }
-
-  res.json({
-    id: att.id,
-    examId: att.examId,
-    score,
-    maxScore,
-    submittedAt: submittedAt.toISOString(),
-  });
+  res.json({ id: att.id, examId: att.examId, score, maxScore, submittedAt: submittedAt.toISOString() });
 });
 
 router.get("/attempts/me", requireAuth, requireRole("student"), async (req, res) => {
@@ -215,16 +138,7 @@ router.get("/attempts/me", requireAuth, requireRole("student"), async (req, res)
   const exams = await db.select().from(examsTable);
   res.json(atts.map((a) => {
     const e = exams.find((x) => x.id === a.examId);
-    return {
-      id: a.id,
-      examId: a.examId,
-      examTitle: e?.title ?? "",
-      examKind: e?.kind ?? "",
-      score: a.score,
-      maxScore: a.maxScore,
-      submittedAt: a.submittedAt?.toISOString() ?? null,
-      startedAt: a.startedAt.toISOString(),
-    };
+    return { id: a.id, examId: a.examId, examTitle: e?.title ?? "", examKind: e?.kind ?? "", score: a.score, maxScore: a.maxScore, submittedAt: a.submittedAt?.toISOString() ?? null, startedAt: a.startedAt.toISOString() };
   }));
 });
 

@@ -180,7 +180,10 @@ router.get("/allocations/:allocationId/letter", requireAuth, async (req, res) =>
     status: a.status,
   };
   const pdfBase64 = await generateAllocationLetter(data);
-  res.json({ ...data, pdfBase64 });
+  const pdfBuffer = Buffer.from(pdfBase64, "base64");
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="allocation-letter-${id}.pdf"`);
+  res.send(pdfBuffer);
 });
 
 export default router;

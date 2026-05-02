@@ -171,6 +171,35 @@ router.patch("/candidates/me", requireAuth, requireRole("student"), async (req, 
   res.json(await fullCandidate(updated));
 });
 
+router.patch("/candidates/:candidateId", requireAuth, requireRole("super_admin", "program_admin", "exam_coordinator"), async (req, res) => {
+  const id = Number(req.params["candidateId"]);
+  const body = req.body as Record<string, unknown>;
+  const allowed = ["status", "fullName", "phone", "dateOfBirth", "gender", "qualification", "collegeName", "address", "unitId"];
+  const update: Record<string, unknown> = {};
+  for (const k of allowed) { if (body[k] !== undefined) update[k] = body[k]; }
+  const [updated] = await db.update(candidatesTable).set(update).where(eq(candidatesTable.id, id)).returning();
+  if (!updated) { res.status(404).json({ error: "Not found" }); return; }
+  const units = await db.select().from(unitsTable);
+  const unit = updated.unitId ? units.find((u) => u.id === updated.unitId) : null;
+  res.json({ id: updated.id, candidateCode: updated.candidateCode, fullName: updated.fullName, email: updated.email, phone: updated.phone, unitId: updated.unitId, unitName: unit?.name ?? null, status: updated.status });
+});
+
+router.post("/candidates", requireAuth, requireRole("super_admin", "program_admin", "exam_coordinator"), async (req, res) => {
+  const { fullName, email, phone, gender, qualification, collegeName, address, unitId } = req.body as {
+    fullName: string; email: string; phone?: string; gender?: string; qualification?: string; collegeName?: string; address?: string; unitId?: number;
+  };
+  if (!fullName || !email) { res.status(400).json({ error: "fullName and email required" }); return; }
+  const count = await db.select().from(candidatesTable);
+  const candidateCode = `CAND-2026-${String(count.length + 1).padStart(3, "0")}`;
+  const [c] = await db.insert(candidatesTable).values({
+    candidateCode, fullName, email: email.toLowerCase(), phone: phone ?? null,
+    gender: gender ?? null, qualification: qualification ?? null, collegeName: collegeName ?? null,
+    address: address ?? null, unitId: unitId ?? null, status: "pending",
+  }).returning();
+  if (!c) { res.status(500).json({ error: "Failed" }); return; }
+  res.json({ id: c.id, candidateCode: c.candidateCode, fullName: c.fullName, email: c.email, phone: c.phone, unitId: c.unitId, unitName: null, status: c.status });
+});
+
 router.get("/candidates/:candidateId", requireAuth, async (req, res) => {
   const id = Number(req.params["candidateId"]);
   const [c] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, id));

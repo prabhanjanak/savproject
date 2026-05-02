@@ -38,6 +38,14 @@ router.get("/interviews/assignments", requireAuth, requireRole("doctor"), async 
   }));
 });
 
+router.get("/interviews/scores", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+  const scores = await db.select().from(interviewScoresTable);
+  res.json(scores.map((s) => ({
+    id: s.id, candidateId: s.candidateId, doctorId: s.doctorId,
+    score: s.score, remarks: s.remarks, submittedAt: s.submittedAt.toISOString(),
+  })));
+});
+
 router.post("/interviews/scores", requireAuth, requireRole("doctor"), async (req, res) => {
   const userId = req.user!.userId;
   const { candidateId, score, remarks } = req.body as { candidateId: number; score: number; remarks?: string };

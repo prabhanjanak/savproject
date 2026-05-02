@@ -15,17 +15,17 @@ router.get("/units", requireAuth, async (_req, res) => {
     id: u.id,
     name: u.name,
     city: u.city,
-    state: u.state,
+    location: u.location,
     candidateCount: counts.get(u.id) ?? 0,
   })));
 });
 
 router.post("/units", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
-  const { name, city, state } = req.body as { name: string; city: string; state: string };
-  if (!name || !city || !state) { res.status(400).json({ error: "Missing fields" }); return; }
-  const [u] = await db.insert(unitsTable).values({ name, city, state }).returning();
+  const { name, city, location } = req.body as { name: string; city?: string; location?: string };
+  if (!name) { res.status(400).json({ error: "name required" }); return; }
+  const [u] = await db.insert(unitsTable).values({ name, city: city ?? null, location: location ?? null }).returning();
   if (!u) { res.status(500).json({ error: "Failed" }); return; }
-  res.json({ id: u.id, name: u.name, city: u.city, state: u.state, candidateCount: 0 });
+  res.json({ id: u.id, name: u.name, city: u.city, location: u.location, candidateCount: 0 });
 });
 
 export default router;
