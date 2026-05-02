@@ -16,6 +16,7 @@ import AllocationsPage from "@/pages/AllocationsPage";
 import UnitsPage from "@/pages/UnitsPage";
 import ProfilePage from "@/pages/ProfilePage";
 import ResultsPage from "@/pages/ResultsPage";
+import ApplicationFormsPage from "@/pages/ApplicationFormsPage";
 import NotFound from "@/pages/not-found";
 import { Loader2 } from "lucide-react";
 
@@ -55,6 +56,7 @@ function AppRouter() {
           <Route path="/interviews" component={InterviewsPage} />
           <Route path="/rankings" component={RankingsPage} />
           <Route path="/allocations" component={AllocationsPage} />
+          <Route path="/application-forms" component={ApplicationFormsPage} />
           <Route path="/profile" component={ProfilePage} />
           <Route path="/results" component={ResultsPage} />
           <Route component={NotFound} />

@@ -6,6 +6,8 @@ export const userRoleEnum = pgEnum("user_role", [
   "super_admin",
   "program_admin",
   "exam_coordinator",
+  "central_exam_coordinator",
+  "unit_coordinator",
   "doctor",
   "student",
 ]);

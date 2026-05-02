@@ -23,7 +23,8 @@ interface User {
 const roleColors: Record<string, string> = {
   super_admin: "bg-red-100 text-red-800",
   program_admin: "bg-orange-100 text-orange-800",
-  exam_coordinator: "bg-blue-100 text-blue-800",
+  central_exam_coordinator: "bg-blue-100 text-blue-800",
+  unit_coordinator: "bg-cyan-100 text-cyan-800",
   doctor: "bg-purple-100 text-purple-800",
   student: "bg-gray-100 text-gray-800",
 };
@@ -31,9 +32,10 @@ const roleColors: Record<string, string> = {
 const roleLabel: Record<string, string> = {
   super_admin: "Super Admin",
   program_admin: "Program Admin",
-  exam_coordinator: "Exam Coordinator",
-  doctor: "Doctor",
-  student: "Student",
+  central_exam_coordinator: "Central Exam Coordinator",
+  unit_coordinator: "Unit Coordinator",
+  doctor: "Doctor / Interviewer",
+  student: "Student / Candidate",
 };
 
 export default function UsersPage() {
@@ -41,7 +43,7 @@ export default function UsersPage() {
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ fullName: "", email: "", password: "", role: "exam_coordinator" });
+  const [form, setForm] = useState({ fullName: "", email: "", password: "", role: "central_exam_coordinator" });
 
   const { data: users = [], isLoading } = useQuery<User[]>({
     queryKey: ["users"],
@@ -54,7 +56,7 @@ export default function UsersPage() {
       toast({ title: "User created" });
       qc.invalidateQueries({ queryKey: ["users"] });
       setAddOpen(false);
-      setForm({ fullName: "", email: "", password: "", role: "exam_coordinator" });
+      setForm({ fullName: "", email: "", password: "", role: "central_exam_coordinator" });
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
@@ -115,7 +117,7 @@ export default function UsersPage() {
                       <td className="px-4 py-3 font-medium">{u.fullName}</td>
                       <td className="px-4 py-3 text-muted-foreground">{u.email}</td>
                       <td className="px-4 py-3">
-                        <Badge className={roleColors[u.role] ?? ""} variant="secondary">
+                        <Badge className={roleColors[u.role] ?? "bg-gray-100 text-gray-800"} variant="secondary">
                           {roleLabel[u.role] ?? u.role}
                         </Badge>
                       </td>
@@ -164,7 +166,8 @@ export default function UsersPage() {
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="program_admin">Program Admin</SelectItem>
-                  <SelectItem value="exam_coordinator">Exam Coordinator</SelectItem>
+                  <SelectItem value="central_exam_coordinator">Central Exam Coordinator</SelectItem>
+                  <SelectItem value="unit_coordinator">Unit Coordinator</SelectItem>
                   <SelectItem value="doctor">Doctor / Interviewer</SelectItem>
                   <SelectItem value="student">Student / Candidate</SelectItem>
                 </SelectContent>

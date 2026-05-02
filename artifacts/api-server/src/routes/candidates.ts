@@ -104,14 +104,14 @@ async function fullCandidate(c: typeof candidatesTable.$inferSelect) {
   };
 }
 
-router.get("/candidates", requireAuth, requireRole("super_admin", "program_admin", "exam_coordinator", "doctor"), async (req, res) => {
+router.get("/candidates", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator", "doctor"), async (req, res) => {
   const programId = req.query["programId"] ? Number(req.query["programId"]) : undefined;
   const unitIdRaw = req.query["unitId"] ? Number(req.query["unitId"]) : undefined;
   const status = req.query["status"] as string | undefined;
 
   // Coordinator: force their unit
   let effectiveUnit = unitIdRaw;
-  if (req.user!.role === "exam_coordinator") {
+  if (req.user!.role === "central_exam_coordinator") {
     const { usersTable } = await import("@workspace/db");
     const [u] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.userId));
     effectiveUnit = u?.unitId ?? -1;
@@ -186,7 +186,7 @@ router.patch("/candidates/me", requireAuth, requireRole("student"), async (req, 
   res.json(await fullCandidate(updated));
 });
 
-router.patch("/candidates/:candidateId", requireAuth, requireRole("super_admin", "program_admin", "exam_coordinator"), async (req, res) => {
+router.patch("/candidates/:candidateId", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const id = Number(req.params["candidateId"]);
   const body = req.body as Record<string, unknown>;
   const allowed = ["status", "fullName", "phone", "dateOfBirth", "gender", "qualification", "collegeName", "address", "unitId"];
@@ -199,7 +199,7 @@ router.patch("/candidates/:candidateId", requireAuth, requireRole("super_admin",
   res.json({ id: updated.id, candidateCode: updated.candidateCode, fullName: updated.fullName, email: updated.email, phone: updated.phone, unitId: updated.unitId, unitName: unit?.name ?? null, status: updated.status });
 });
 
-router.post("/candidates", requireAuth, requireRole("super_admin", "program_admin", "exam_coordinator"), async (req, res) => {
+router.post("/candidates", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const { fullName, email, phone, gender, qualification, collegeName, address, unitId } = req.body as {
     fullName: string; email: string; phone?: string; gender?: string; qualification?: string; collegeName?: string; address?: string; unitId?: number;
   };

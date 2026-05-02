@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import NotFound from "@/pages/not-found";
+import ApplyPage from "@/pages/apply";
 
 import { Shell } from "@/components/layout/Shell";
 
@@ -67,6 +68,7 @@ const STAFF_VIEW = ["admin", "exam_coordinator", "unit_coordinator", "doctor"];
 function Router() {
   return (
     <Switch>
+      <Route path="/apply/:token" component={ApplyPage} />
       <Route path="/" component={RootRedirect} />
       <Route path="/login" component={Login} />
 

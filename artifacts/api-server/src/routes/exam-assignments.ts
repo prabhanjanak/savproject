@@ -15,7 +15,7 @@ const router: Router = Router();
 router.get(
   "/candidates/:candidateId/exam-assignments",
   requireAuth,
-  requireRole("super_admin", "program_admin", "exam_coordinator"),
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (req, res) => {
     const candidateId = Number(req.params["candidateId"]);
     const rows = await db
@@ -41,7 +41,7 @@ router.get(
 router.put(
   "/candidates/:candidateId/exam-assignments",
   requireAuth,
-  requireRole("super_admin", "program_admin", "exam_coordinator"),
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (req, res) => {
     const candidateId = Number(req.params["candidateId"]);
     const { examIds } = req.body as { examIds: number[] };
@@ -57,7 +57,7 @@ router.put(
     }
 
     // Coordinator can only assign for candidates in their own unit
-    if (req.user!.role === "exam_coordinator") {
+    if (req.user!.role === "central_exam_coordinator") {
       const [me] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.userId));
       if (!me?.unitId || candidate.unitId !== me.unitId) {
         res.status(403).json({ error: "You can only assign exams to candidates in your unit" });
@@ -106,7 +106,7 @@ router.put(
 router.get(
   "/exams/:examId/assigned-candidates",
   requireAuth,
-  requireRole("super_admin", "program_admin", "exam_coordinator"),
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (req, res) => {
     const examId = Number(req.params["examId"]);
     const rows = await db

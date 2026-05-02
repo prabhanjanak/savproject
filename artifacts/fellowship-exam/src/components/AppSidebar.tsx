@@ -15,6 +15,7 @@ import {
   Building2,
   Award,
   ChevronRight,
+  FormInput,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -26,12 +27,13 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { label: "Dashboard", href: "/", icon: LayoutDashboard, roles: ["super_admin", "program_admin", "exam_coordinator", "doctor", "student"] },
+  { label: "Dashboard", href: "/", icon: LayoutDashboard, roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator", "doctor", "student"] },
   { label: "Programs", href: "/programs", icon: GraduationCap, roles: ["super_admin", "program_admin"] },
-  { label: "Units", href: "/units", icon: Building2, roles: ["super_admin", "program_admin"] },
+  { label: "Units", href: "/units", icon: Building2, roles: ["super_admin", "program_admin", "unit_coordinator"] },
   { label: "Users", href: "/users", icon: Users, roles: ["super_admin"] },
-  { label: "Candidates", href: "/candidates", icon: ClipboardList, roles: ["super_admin", "program_admin", "exam_coordinator"] },
-  { label: "Exams", href: "/exams", icon: BookOpen, roles: ["super_admin", "program_admin", "exam_coordinator", "student"] },
+  { label: "Application Forms", href: "/application-forms", icon: FormInput, roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
+  { label: "Candidates", href: "/candidates", icon: ClipboardList, roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator"] },
+  { label: "Exams", href: "/exams", icon: BookOpen, roles: ["super_admin", "program_admin", "central_exam_coordinator", "student"] },
   { label: "Interviews", href: "/interviews", icon: Stethoscope, roles: ["super_admin", "program_admin", "doctor"] },
   { label: "Rankings", href: "/rankings", icon: BarChart3, roles: ["super_admin", "program_admin"] },
   { label: "Allocations", href: "/allocations", icon: Award, roles: ["super_admin", "program_admin"] },
@@ -49,7 +51,8 @@ export default function AppSidebar() {
   const roleLabel: Record<string, string> = {
     super_admin: "Super Admin",
     program_admin: "Program Admin",
-    exam_coordinator: "Exam Coordinator",
+    central_exam_coordinator: "Central Exam Coordinator",
+    unit_coordinator: "Unit Coordinator",
     doctor: "Doctor / Interviewer",
     student: "Candidate",
   };

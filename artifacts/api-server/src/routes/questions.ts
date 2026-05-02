@@ -5,7 +5,7 @@ import { requireAuth, requireRole } from "../middleware/auth";
 
 const router: Router = Router();
 
-router.get("/exams/:examId/questions", requireAuth, requireRole("super_admin", "program_admin", "exam_coordinator"), async (req, res) => {
+router.get("/exams/:examId/questions", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const examId = Number(req.params["examId"]);
   const qs = await db.select().from(questionsTable).where(eq(questionsTable.examId, examId));
   res.json(qs.map((q) => ({

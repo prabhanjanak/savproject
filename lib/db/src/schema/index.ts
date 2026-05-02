@@ -8,3 +8,4 @@ export * from "./documents";
 export * from "./exams";
 export * from "./interviews";
 export * from "./allocations";
+export * from "./application-forms";

@@ -18,6 +18,7 @@ import rankingsRouter from "./rankings";
 import allocationsRouter from "./allocations";
 import dashboardRouter from "./dashboard";
 import importExcelRouter from "./import-excel";
+import applicationFormsRouter from "./application-forms";
 
 const router: IRouter = Router();
 
@@ -40,5 +41,6 @@ router.use(rankingsRouter);
 router.use(allocationsRouter);
 router.use(dashboardRouter);
 router.use(importExcelRouter);
+router.use(applicationFormsRouter);
 
 export default router;
