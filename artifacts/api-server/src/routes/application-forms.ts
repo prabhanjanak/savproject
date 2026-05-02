@@ -2,12 +2,12 @@ import { Router } from "express";
 import { eq, desc } from "drizzle-orm";
 import { db, applicationFormsTable, applicationSubmissionsTable, programsTable, candidatesTable, candidatePreferencesTable, specialitiesTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middleware/auth";
-import { randomBytes } from "crypto";
+import * as XLSX from "xlsx";
 
 const router: Router = Router();
 
 function generateToken(): string {
-  return randomBytes(16).toString("hex");
+  return Math.random().toString(36).substring(2, 10).toUpperCase();
 }
 
 router.get(
@@ -15,10 +15,7 @@ router.get(
   requireAuth,
   requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (_req, res) => {
-    const forms = await db
-      .select()
-      .from(applicationFormsTable)
-      .orderBy(desc(applicationFormsTable.createdAt));
+    const forms = await db.select().from(applicationFormsTable).orderBy(desc(applicationFormsTable.createdAt));
     const programs = await db.select().from(programsTable);
     const submissions = await db.select().from(applicationSubmissionsTable);
 
@@ -85,6 +82,18 @@ router.patch(
   }
 );
 
+router.delete(
+  "/application-forms/:id",
+  requireAuth,
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
+  async (req, res) => {
+    const id = Number(req.params.id);
+    await db.delete(applicationSubmissionsTable).where(eq(applicationSubmissionsTable.formId, id));
+    await db.delete(applicationFormsTable).where(eq(applicationFormsTable.id, id));
+    res.json({ success: true });
+  }
+);
+
 router.get(
   "/application-forms/:id/submissions",
   requireAuth,
@@ -97,6 +106,85 @@ router.get(
       .where(eq(applicationSubmissionsTable.formId, formId))
       .orderBy(desc(applicationSubmissionsTable.submittedAt));
     res.json(subs);
+  }
+);
+
+router.get(
+  "/application-forms/:id/export",
+  requireAuth,
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
+  async (req, res) => {
+    const formId = Number(req.params.id);
+    const [form] = await db.select().from(applicationFormsTable).where(eq(applicationFormsTable.id, formId));
+    const subs = await db
+      .select()
+      .from(applicationSubmissionsTable)
+      .where(eq(applicationSubmissionsTable.formId, formId))
+      .orderBy(desc(applicationSubmissionsTable.submittedAt));
+
+    const rows = subs.map((s) => ({
+      "Submission ID": s.id,
+      "Status": s.status,
+      "Submitted At": s.submittedAt ? new Date(s.submittedAt).toLocaleString("en-IN") : "",
+      "Full Name": s.fullName,
+      "Email": s.email,
+      "Phone": s.phone ?? "",
+      "Date of Birth": s.dateOfBirth ?? "",
+      "Marital Status": s.maritalStatus ?? "",
+      "Spouse Details": s.spouseDetails ?? "",
+      "Permanent Address": s.permanentAddress ?? "",
+      "Mailing Address": s.mailingAddress ?? "",
+      "Specialization Applied": s.specialization ?? "",
+      "Center Preference": s.centerPreference ?? "",
+      "Referral Source": s.referralSource ?? "",
+      "Referred By": s.referredByName ?? "",
+      "Media Source": s.mediaSource ?? "",
+      "Health Declaration": s.healthDeclaration ?? "",
+      "Health Details": s.healthDetails ?? "",
+      "Degree": s.degree ?? "",
+      "Medical College": s.medicalCollege ?? "",
+      "University": s.university ?? "",
+      "PG Qualifications": s.pgQualifications ?? "",
+      "DO Qualification": s.doQualification ? "Yes" : "No",
+      "DO Details": s.doDetails ?? "",
+      "MS/MD Qualification": s.msMdQualification ? "Yes" : "No",
+      "MS/MD Details": s.msMdDetails ?? "",
+      "DNB Qualification": s.dnbQualification ? "Yes" : "No",
+      "DNB Details": s.dnbDetails ?? "",
+      "Other Training": s.otherTraining ?? "",
+      "Medical Council Number": s.medicalCouncilNumber ?? "",
+      "Total Surgeries": s.totalSurgeries ?? "",
+      "Publications": s.publications ?? "",
+      "Presentations": s.presentations ?? "",
+      "LOR 1 Ref Name": s.lor1RefName ?? "",
+      "LOR 1 Ref Contact": s.lor1RefContact ?? "",
+      "LOR 1 Ref Email": s.lor1RefEmail ?? "",
+      "LOR 1 URL": s.lor1Url ?? "",
+      "LOR 2 Ref Name": s.lor2RefName ?? "",
+      "LOR 2 Ref Contact": s.lor2RefContact ?? "",
+      "LOR 2 Ref Email": s.lor2RefEmail ?? "",
+      "LOR 2 URL": s.lor2Url ?? "",
+      "Other Information": s.otherInformation ?? "",
+      "Declaration Accepted": s.declarationAccepted ? "Yes" : "No",
+      "Payment URL": s.paymentUrl ?? "",
+      "Photo URL": s.photoUrl ?? "",
+      "Review Notes": s.reviewNotes ?? "",
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows);
+
+    const colWidths = Object.keys(rows[0] ?? {}).map((k) => ({ wch: Math.max(k.length + 2, 18) }));
+    ws["!cols"] = colWidths;
+
+    XLSX.utils.book_append_sheet(wb, ws, "Submissions");
+
+    const safeName = (form?.title ?? `form-${formId}`).replace(/[^a-zA-Z0-9-_]/g, "_").slice(0, 40);
+    const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeName}_submissions.xlsx"`);
+    res.send(buffer);
   }
 );
 
@@ -128,27 +216,15 @@ router.post(
   requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (req, res) => {
     const id = Number(req.params.id);
-    const [sub] = await db
-      .select()
-      .from(applicationSubmissionsTable)
-      .where(eq(applicationSubmissionsTable.id, id));
+    const [sub] = await db.select().from(applicationSubmissionsTable).where(eq(applicationSubmissionsTable.id, id));
     if (!sub) return res.status(404).json({ error: "Submission not found" });
 
-    const form = await db
-      .select()
-      .from(applicationFormsTable)
-      .where(eq(applicationFormsTable.id, sub.formId));
+    const form = await db.select().from(applicationFormsTable).where(eq(applicationFormsTable.id, sub.formId));
     const programId = form[0]?.programId ?? 1;
 
-    const existing = await db
-      .select()
-      .from(candidatesTable)
-      .where(eq(candidatesTable.email, sub.email));
+    const existing = await db.select().from(candidatesTable).where(eq(candidatesTable.email, sub.email));
     if (existing.length > 0) {
-      await db
-        .update(applicationSubmissionsTable)
-        .set({ status: "approved", reviewedAt: new Date() })
-        .where(eq(applicationSubmissionsTable.id, id));
+      await db.update(applicationSubmissionsTable).set({ status: "approved", reviewedAt: new Date() }).where(eq(applicationSubmissionsTable.id, id));
       return res.json({ message: "Candidate already exists", candidateId: existing[0]!.id });
     }
 
@@ -163,12 +239,10 @@ router.post(
       phone: sub.phone ?? null,
       dateOfBirth: sub.dateOfBirth ?? null,
       gender: null,
-      maritalStatus: sub.maritalStatus ?? null,
-      permanentAddress: sub.permanentAddress ?? null,
+      address: sub.permanentAddress ?? null,
       qualification: sub.degree ?? null,
       collegeName: sub.medicalCollege ?? null,
       status: "pending",
-      programId,
     }).returning();
 
     if (sub.specialization) {
@@ -183,35 +257,36 @@ router.post(
       }
     }
 
-    await db
-      .update(applicationSubmissionsTable)
-      .set({ status: "approved", reviewedAt: new Date() })
-      .where(eq(applicationSubmissionsTable.id, id));
+    await db.update(applicationSubmissionsTable).set({ status: "approved", reviewedAt: new Date() }).where(eq(applicationSubmissionsTable.id, id));
 
     res.json({ message: "Candidate created", candidateId: candidate!.id });
   }
 );
 
+// Public: get form info
 router.get("/apply/:token", async (req, res) => {
-  const [form] = await db
-    .select()
-    .from(applicationFormsTable)
-    .where(eq(applicationFormsTable.token, req.params.token));
+  const [form] = await db.select().from(applicationFormsTable).where(eq(applicationFormsTable.token, req.params.token));
   if (!form) return res.status(404).json({ error: "Form not found" });
   if (!form.isActive) return res.status(410).json({ error: "This form is no longer accepting submissions" });
   if (form.deadline && new Date() > form.deadline) {
     return res.status(410).json({ error: "The deadline for this form has passed" });
   }
-
   const [program] = await db.select().from(programsTable).where(eq(programsTable.id, form.programId));
   res.json({ ...form, programName: program?.name ?? null });
 });
 
+// Public: Razorpay payment config
+router.get("/apply/:token/payment-config", async (_req, res) => {
+  const keyId = process.env["RAZORPAY_KEY_ID"];
+  if (!keyId) {
+    return res.json({ mock: true, amount: 100000, currency: "INR" });
+  }
+  res.json({ mock: false, keyId, amount: 100000, currency: "INR" });
+});
+
+// Public: submit application
 router.post("/apply/:token", async (req, res) => {
-  const [form] = await db
-    .select()
-    .from(applicationFormsTable)
-    .where(eq(applicationFormsTable.token, req.params.token));
+  const [form] = await db.select().from(applicationFormsTable).where(eq(applicationFormsTable.token, req.params.token));
   if (!form) return res.status(404).json({ error: "Form not found" });
   if (!form.isActive) return res.status(410).json({ error: "This form is no longer accepting submissions" });
   if (form.deadline && new Date() > form.deadline) {
@@ -268,7 +343,7 @@ router.post("/apply/:token", async (req, res) => {
     lor2RefEmail: (body.lor2RefEmail as string) ?? null,
     otherInformation: (body.otherInformation as string) ?? null,
     declarationAccepted: (body.declarationAccepted as boolean) ?? false,
-    paymentUrl: (body.paymentUrl as string) ?? null,
+    paymentUrl: (body.paymentId as string) ? `razorpay:${body.paymentId}` : ((body.paymentUrl as string) ?? null),
     photoUrl: (body.photoUrl as string) ?? null,
   }).returning();
 

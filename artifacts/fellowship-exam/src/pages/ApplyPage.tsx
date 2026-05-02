@@ -1,0 +1,600 @@
+import { useState, useEffect } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Loader2, CheckCircle2, AlertCircle, ChevronRight, ChevronLeft, CreditCard, User, GraduationCap, BookOpen, Shield } from "lucide-react";
+
+declare global {
+  interface Window {
+    Razorpay: new (opts: Record<string, unknown>) => { open(): void };
+  }
+}
+
+interface FormInfo {
+  id: number;
+  token: string;
+  title: string;
+  description: string | null;
+  programName: string | null;
+  deadline: string | null;
+}
+
+interface PaymentConfig {
+  mock: boolean;
+  keyId?: string;
+  amount: number;
+  currency: string;
+}
+
+const API = "/api";
+
+const STEPS = [
+  { label: "Personal", icon: User },
+  { label: "Qualifications", icon: GraduationCap },
+  { label: "References", icon: BookOpen },
+  { label: "Payment", icon: CreditCard },
+];
+
+const INITIAL_FORM = {
+  fullName: "", email: "", phone: "", dateOfBirth: "", maritalStatus: "",
+  specialization: "", centerPreference: "", permanentAddress: "", mailingAddress: "",
+  referralSource: "", referredByName: "",
+  degree: "", medicalCollege: "", university: "", pgQualifications: "",
+  medicalCouncilNumber: "", otherTraining: "", totalSurgeries: "",
+  publications: "", presentations: "",
+  doQualification: false, doDetails: "",
+  msMdQualification: false, msMdDetails: "",
+  dnbQualification: false, dnbDetails: "",
+  lor1RefName: "", lor1RefContact: "", lor1RefEmail: "",
+  lor2RefName: "", lor2RefContact: "", lor2RefEmail: "",
+  otherInformation: "",
+  declarationAccepted: false,
+};
+
+function StepIndicator({ step }: { step: number }) {
+  return (
+    <div className="flex items-center justify-center gap-1 mb-8">
+      {STEPS.map((s, i) => (
+        <div key={i} className="flex items-center gap-1">
+          <div className={`flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold transition-colors ${
+            i < step ? "bg-primary text-primary-foreground" :
+            i === step ? "bg-primary text-primary-foreground ring-2 ring-primary ring-offset-2" :
+            "bg-muted text-muted-foreground"
+          }`}>
+            {i < step ? <CheckCircle2 className="h-4 w-4" /> : i + 1}
+          </div>
+          <span className={`text-xs hidden sm:block ${i === step ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+            {s.label}
+          </span>
+          {i < STEPS.length - 1 && <div className={`w-6 h-0.5 ${i < step ? "bg-primary" : "bg-muted"}`} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function ApplyPage({ token }: { token: string }) {
+  const [formInfo, setFormInfo] = useState<FormInfo | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [step, setStep] = useState(0);
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [paymentDone, setPaymentDone] = useState(false);
+  const [paymentId, setPaymentId] = useState("");
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    document.head.appendChild(script);
+
+    fetch(`${API}/apply/${token}`)
+      .then(async (r) => {
+        if (!r.ok) {
+          const b = await r.json().catch(() => ({}));
+          throw new Error(b.error ?? "Form not found");
+        }
+        return r.json();
+      })
+      .then((data) => setFormInfo(data))
+      .catch((e: Error) => setFormError(e.message))
+      .finally(() => setLoading(false));
+
+    fetch(`${API}/apply/${token}/payment-config`)
+      .then((r) => r.json())
+      .then((c) => setPaymentConfig(c))
+      .catch(() => setPaymentConfig({ mock: true, amount: 100000, currency: "INR" }));
+  }, [token]);
+
+  const set = (field: string, value: unknown) =>
+    setForm((f) => ({ ...f, [field]: value }));
+
+  const validateStep = () => {
+    const e: Record<string, string> = {};
+    if (step === 0) {
+      if (!form.fullName.trim()) e["fullName"] = "Full name is required";
+      if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e["email"] = "Valid email is required";
+      if (!form.phone.trim()) e["phone"] = "Phone number is required";
+    }
+    if (step === 1) {
+      if (!form.degree.trim()) e["degree"] = "Degree is required";
+      if (!form.medicalCollege.trim()) e["medicalCollege"] = "Medical college is required";
+    }
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const next = () => {
+    if (!validateStep()) return;
+    setStep((s) => Math.min(s + 1, STEPS.length - 1));
+    window.scrollTo(0, 0);
+  };
+
+  const prev = () => {
+    setStep((s) => Math.max(s - 1, 0));
+    window.scrollTo(0, 0);
+  };
+
+  const handlePayment = async () => {
+    if (!paymentConfig) return;
+    setPaying(true);
+    try {
+      if (paymentConfig.mock) {
+        await new Promise((r) => setTimeout(r, 1200));
+        setPaymentId(`SIM-${Date.now()}`);
+        setPaymentDone(true);
+      } else {
+        const rzp = new window.Razorpay({
+          key: paymentConfig.keyId,
+          amount: paymentConfig.amount,
+          currency: paymentConfig.currency,
+          name: "Sankara Academy of Vision",
+          description: "Fellowship Application Fee",
+          handler: (resp: { razorpay_payment_id: string }) => {
+            setPaymentId(resp.razorpay_payment_id);
+            setPaymentDone(true);
+            setPaying(false);
+          },
+          modal: { ondismiss: () => setPaying(false) },
+          prefill: { name: form.fullName, email: form.email, contact: form.phone },
+          theme: { color: "#ff7a00" },
+        });
+        rzp.open();
+        return;
+      }
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!form.declarationAccepted) {
+      setSubmitError("Please accept the declaration to submit.");
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const res = await fetch(`${API}/apply/${token}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, paymentId }),
+      });
+      if (!res.ok) {
+        const b = await res.json().catch(() => ({}));
+        throw new Error(b.error ?? "Submission failed");
+      }
+      setSubmitted(true);
+      window.scrollTo(0, 0);
+    } catch (e: unknown) {
+      setSubmitError(e instanceof Error ? e.message : "Submission failed");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const err = (f: string) => errors[f] ? (
+    <p className="text-xs text-destructive mt-1">{errors[f]}</p>
+  ) : null;
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 to-blue-50">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (formError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 to-blue-50 p-4">
+        <Card className="max-w-md w-full text-center">
+          <CardContent className="pt-8 pb-6 space-y-3">
+            <AlertCircle className="h-12 w-12 text-destructive mx-auto" />
+            <h2 className="text-lg font-semibold">Form Unavailable</h2>
+            <p className="text-muted-foreground text-sm">{formError}</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (submitted) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 to-blue-50 p-4">
+        <Card className="max-w-lg w-full text-center">
+          <CardContent className="pt-10 pb-8 space-y-4">
+            <CheckCircle2 className="h-14 w-14 text-green-500 mx-auto" />
+            <h2 className="text-2xl font-bold">Application Submitted!</h2>
+            <p className="text-muted-foreground">
+              Thank you, <strong>{form.fullName}</strong>. Your application for the fellowship programme at
+              Sankara Academy of Vision has been successfully submitted.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              You will receive a confirmation at <strong>{form.email}</strong>. The admissions team will review
+              your application and get in touch with you.
+            </p>
+            {paymentId && (
+              <Badge variant="outline" className="text-xs">Payment Ref: {paymentId}</Badge>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-orange-50 to-blue-50">
+      <div className="bg-white border-b shadow-sm">
+        <div className="max-w-2xl mx-auto px-4 py-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-primary flex items-center justify-center text-white font-bold text-sm shrink-0">
+            SAV
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground font-medium">Sankara Academy of Vision</p>
+            <h1 className="font-bold text-base leading-tight">{formInfo?.title}</h1>
+          </div>
+          {formInfo?.programName && (
+            <Badge variant="secondary" className="ml-auto shrink-0 text-xs">{formInfo.programName}</Badge>
+          )}
+        </div>
+      </div>
+
+      <div className="max-w-2xl mx-auto px-4 py-8">
+        {formInfo?.description && (
+          <Card className="mb-6 border-blue-100 bg-blue-50/50">
+            <CardContent className="py-3 px-4 text-sm text-blue-800">{formInfo.description}</CardContent>
+          </Card>
+        )}
+
+        <StepIndicator step={step} />
+
+        {/* Step 0 – Personal Details */}
+        {step === 0 && (
+          <Card>
+            <CardHeader><CardTitle className="text-base flex items-center gap-2"><User className="h-4 w-4" /> Personal Information</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2 space-y-1.5">
+                  <Label>Full Name <span className="text-destructive">*</span></Label>
+                  <Input placeholder="Dr. Ravi Kumar" value={form.fullName} onChange={(e) => set("fullName", e.target.value)} />
+                  {err("fullName")}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Email Address <span className="text-destructive">*</span></Label>
+                  <Input type="email" placeholder="doctor@hospital.com" value={form.email} onChange={(e) => set("email", e.target.value)} />
+                  {err("email")}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Phone Number <span className="text-destructive">*</span></Label>
+                  <Input placeholder="+91 98765 43210" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
+                  {err("phone")}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Date of Birth</Label>
+                  <Input type="date" value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Marital Status</Label>
+                  <Select value={form.maritalStatus} onValueChange={(v) => set("maritalStatus", v)}>
+                    <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="single">Single</SelectItem>
+                      <SelectItem value="married">Married</SelectItem>
+                      <SelectItem value="widowed">Widowed</SelectItem>
+                      <SelectItem value="divorced">Divorced</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Specialization Applying For</Label>
+                  <Input placeholder="e.g., Cornea, Retina, Glaucoma" value={form.specialization} onChange={(e) => set("specialization", e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Preferred Center</Label>
+                  <Input placeholder="e.g., Bangalore, Chennai" value={form.centerPreference} onChange={(e) => set("centerPreference", e.target.value)} />
+                </div>
+                <div className="sm:col-span-2 space-y-1.5">
+                  <Label>Permanent Address</Label>
+                  <Textarea placeholder="House No., Street, City, State, PIN" rows={2} value={form.permanentAddress} onChange={(e) => set("permanentAddress", e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>How did you hear about us?</Label>
+                  <Select value={form.referralSource} onValueChange={(v) => set("referralSource", v)}>
+                    <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="colleague">Colleague / Friend</SelectItem>
+                      <SelectItem value="social_media">Social Media</SelectItem>
+                      <SelectItem value="website">Website</SelectItem>
+                      <SelectItem value="newspaper">Newspaper / Journal</SelectItem>
+                      <SelectItem value="conference">Conference / CME</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {form.referralSource === "colleague" && (
+                  <div className="space-y-1.5">
+                    <Label>Referred by (Name)</Label>
+                    <Input placeholder="Dr. Name" value={form.referredByName} onChange={(e) => set("referredByName", e.target.value)} />
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Step 1 – Qualifications */}
+        {step === 1 && (
+          <Card>
+            <CardHeader><CardTitle className="text-base flex items-center gap-2"><GraduationCap className="h-4 w-4" /> Academic Qualifications</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label>Primary Degree <span className="text-destructive">*</span></Label>
+                  <Select value={form.degree} onValueChange={(v) => set("degree", v)}>
+                    <SelectTrigger><SelectValue placeholder="Select degree" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="MBBS">MBBS</SelectItem>
+                      <SelectItem value="MS (Ophthalmology)">MS (Ophthalmology)</SelectItem>
+                      <SelectItem value="MD (Ophthalmology)">MD (Ophthalmology)</SelectItem>
+                      <SelectItem value="DNB (Ophthalmology)">DNB (Ophthalmology)</SelectItem>
+                      <SelectItem value="DO">DO</SelectItem>
+                      <SelectItem value="Other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {err("degree")}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Medical Council Registration No.</Label>
+                  <Input placeholder="MCI / State Council No." value={form.medicalCouncilNumber} onChange={(e) => set("medicalCouncilNumber", e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Medical College <span className="text-destructive">*</span></Label>
+                  <Input placeholder="College name" value={form.medicalCollege} onChange={(e) => set("medicalCollege", e.target.value)} />
+                  {err("medicalCollege")}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>University</Label>
+                  <Input placeholder="University / Board" value={form.university} onChange={(e) => set("university", e.target.value)} />
+                </div>
+                <div className="sm:col-span-2 space-y-1.5">
+                  <Label>PG / Post-doctoral Qualifications</Label>
+                  <Textarea placeholder="List any PG diplomas, fellowships, etc." rows={2} value={form.pgQualifications} onChange={(e) => set("pgQualifications", e.target.value)} />
+                </div>
+              </div>
+
+              <Separator />
+              <p className="text-sm font-medium">Additional Qualifications</p>
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <Checkbox checked={form.doQualification} onCheckedChange={(v) => set("doQualification", !!v)} id="doq" />
+                  <Label htmlFor="doq">DO (Diploma in Ophthalmology)</Label>
+                </div>
+                {form.doQualification && (
+                  <Input className="ml-6" placeholder="Institution & Year" value={form.doDetails} onChange={(e) => set("doDetails", e.target.value)} />
+                )}
+                <div className="flex items-center gap-3">
+                  <Checkbox checked={form.msMdQualification} onCheckedChange={(v) => set("msMdQualification", !!v)} id="msmdq" />
+                  <Label htmlFor="msmdq">MS / MD (Ophthalmology)</Label>
+                </div>
+                {form.msMdQualification && (
+                  <Input className="ml-6" placeholder="Institution & Year" value={form.msMdDetails} onChange={(e) => set("msMdDetails", e.target.value)} />
+                )}
+                <div className="flex items-center gap-3">
+                  <Checkbox checked={form.dnbQualification} onCheckedChange={(v) => set("dnbQualification", !!v)} id="dnbq" />
+                  <Label htmlFor="dnbq">DNB (Ophthalmology)</Label>
+                </div>
+                {form.dnbQualification && (
+                  <Input className="ml-6" placeholder="Institution & Year" value={form.dnbDetails} onChange={(e) => set("dnbDetails", e.target.value)} />
+                )}
+              </div>
+
+              <Separator />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label>Total Surgeries Performed</Label>
+                  <Input placeholder="Approximate number" value={form.totalSurgeries} onChange={(e) => set("totalSurgeries", e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Publications</Label>
+                  <Input placeholder="No. of publications / journals" value={form.publications} onChange={(e) => set("publications", e.target.value)} />
+                </div>
+                <div className="sm:col-span-2 space-y-1.5">
+                  <Label>Presentations / Conference Papers</Label>
+                  <Input placeholder="No. of presentations" value={form.presentations} onChange={(e) => set("presentations", e.target.value)} />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Step 2 – References */}
+        {step === 2 && (
+          <Card>
+            <CardHeader><CardTitle className="text-base flex items-center gap-2"><BookOpen className="h-4 w-4" /> Letters of Recommendation</CardTitle></CardHeader>
+            <CardContent className="space-y-6">
+              <div>
+                <p className="text-sm font-semibold mb-3">Reference 1</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Referee Name</Label>
+                    <Input placeholder="Dr. Name" value={form.lor1RefName} onChange={(e) => set("lor1RefName", e.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Contact Number</Label>
+                    <Input placeholder="+91 ..." value={form.lor1RefContact} onChange={(e) => set("lor1RefContact", e.target.value)} />
+                  </div>
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <Label>Referee Email</Label>
+                    <Input type="email" placeholder="referee@hospital.com" value={form.lor1RefEmail} onChange={(e) => set("lor1RefEmail", e.target.value)} />
+                  </div>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div>
+                <p className="text-sm font-semibold mb-3">Reference 2</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Referee Name</Label>
+                    <Input placeholder="Dr. Name" value={form.lor2RefName} onChange={(e) => set("lor2RefName", e.target.value)} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Contact Number</Label>
+                    <Input placeholder="+91 ..." value={form.lor2RefContact} onChange={(e) => set("lor2RefContact", e.target.value)} />
+                  </div>
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <Label>Referee Email</Label>
+                    <Input type="email" placeholder="referee@hospital.com" value={form.lor2RefEmail} onChange={(e) => set("lor2RefEmail", e.target.value)} />
+                  </div>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-1.5">
+                <Label>Any Additional Information</Label>
+                <Textarea placeholder="Anything else you would like us to know…" rows={3} value={form.otherInformation} onChange={(e) => set("otherInformation", e.target.value)} />
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Step 3 – Payment */}
+        {step === 3 && (
+          <div className="space-y-4">
+            <Card>
+              <CardHeader><CardTitle className="text-base flex items-center gap-2"><CreditCard className="h-4 w-4" /> Application Fee Payment</CardTitle></CardHeader>
+              <CardContent className="space-y-4">
+                <div className="rounded-lg border bg-muted/30 p-4 flex items-center justify-between">
+                  <div>
+                    <p className="font-semibold">Fellowship Application Fee</p>
+                    <p className="text-sm text-muted-foreground">Non-refundable processing fee</p>
+                  </div>
+                  <p className="text-2xl font-bold text-primary">₹1,000</p>
+                </div>
+
+                {paymentDone ? (
+                  <div className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 p-4">
+                    <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
+                    <div>
+                      <p className="font-semibold text-green-800 text-sm">Payment Successful</p>
+                      <p className="text-xs text-green-700">Reference: {paymentId}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    className="w-full gap-2"
+                    size="lg"
+                    onClick={handlePayment}
+                    disabled={paying}
+                  >
+                    {paying ? (
+                      <><Loader2 className="h-4 w-4 animate-spin" /> Processing…</>
+                    ) : (
+                      <><CreditCard className="h-4 w-4" />
+                        {paymentConfig?.mock ? "Simulate Payment (Test Mode)" : "Pay ₹1,000 via Razorpay"}
+                      </>
+                    )}
+                  </Button>
+                )}
+
+                {paymentConfig?.mock && (
+                  <p className="text-xs text-center text-muted-foreground">
+                    ⚠️ Test mode — no real payment will be charged
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
+            {paymentDone && (
+              <Card>
+                <CardHeader><CardTitle className="text-base flex items-center gap-2"><Shield className="h-4 w-4" /> Declaration</CardTitle></CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    I hereby declare that all information provided in this application is true and correct to the best
+                    of my knowledge. I understand that any false information may result in disqualification.
+                  </p>
+                  <div className="flex items-start gap-3">
+                    <Checkbox
+                      id="decl"
+                      checked={form.declarationAccepted}
+                      onCheckedChange={(v) => set("declarationAccepted", !!v)}
+                    />
+                    <Label htmlFor="decl" className="text-sm leading-relaxed cursor-pointer">
+                      I accept the declaration and confirm that all details are accurate.
+                    </Label>
+                  </div>
+                  {submitError && (
+                    <div className="flex items-center gap-2 text-sm text-destructive">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      {submitError}
+                    </div>
+                  )}
+                  <Button
+                    className="w-full"
+                    size="lg"
+                    disabled={!form.declarationAccepted || submitting}
+                    onClick={handleSubmit}
+                  >
+                    {submitting ? <><Loader2 className="h-4 w-4 animate-spin mr-2" /> Submitting…</> : "Submit Application"}
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* Navigation */}
+        <div className="flex justify-between mt-6">
+          <Button variant="outline" onClick={prev} disabled={step === 0} className="gap-1">
+            <ChevronLeft className="h-4 w-4" /> Back
+          </Button>
+          {step < STEPS.length - 1 ? (
+            <Button onClick={next} className="gap-1">
+              Next <ChevronRight className="h-4 w-4" />
+            </Button>
+          ) : null}
+        </div>
+
+        <p className="text-center text-xs text-muted-foreground mt-6">
+          Sankara Academy of Vision · Fellowship Admissions
+        </p>
+      </div>
+    </div>
+  );
+}

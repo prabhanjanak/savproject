@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { eq } from "drizzle-orm";
-import { db, usersTable, unitsTable, programsTable } from "@workspace/db";
+import { db, usersTable, unitsTable, programsTable, doctorAssignmentsTable, interviewScoresTable } from "@workspace/db";
 import { hashPassword } from "../lib/auth";
 import { requireAuth, requireRole } from "../middleware/auth";
 
@@ -80,7 +80,6 @@ router.post(
       return;
     }
 
-    // New users always get Welcome@123 with force reset
     const passwordHash = await hashPassword(password || "Welcome@123");
     const [user] = await db.insert(usersTable).values({
       email: lowered, fullName, salutation: salutation ?? null,
@@ -159,6 +158,11 @@ router.delete(
       res.status(403).json({ error: "Cannot delete super admin accounts" });
       return;
     }
+
+    // Cascade: remove all doctor assignments and interview scores for this user
+    await db.delete(doctorAssignmentsTable).where(eq(doctorAssignmentsTable.doctorId, id));
+    await db.delete(interviewScoresTable).where(eq(interviewScoresTable.doctorId, id));
+
     await db.delete(usersTable).where(eq(usersTable.id, id));
     res.json({ success: true });
   }

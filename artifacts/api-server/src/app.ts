@@ -14,16 +14,10 @@ app.use(
     logger,
     serializers: {
       req(req) {
-        return {
-          id: req.id,
-          method: req.method,
-          url: req.url?.split("?")[0],
-        };
+        return { id: req.id, method: req.method, url: req.url?.split("?")[0] };
       },
       res(res) {
-        return {
-          statusCode: res.statusCode,
-        };
+        return { statusCode: res.statusCode };
       },
     },
   }),
@@ -39,17 +33,21 @@ app.get("/", (_req, res) => {
   res.redirect(301, "/admin");
 });
 
-// Serve the fellowship-exam SPA under /admin.
-// API routes mounted above at /api take priority.
 const examDist = path.join(
   fileURLToPath(new URL(".", import.meta.url)),
   "../../fellowship-exam/dist/public",
 );
+
 if (fs.existsSync(examDist)) {
-  // Static assets (JS/CSS/images/fonts)
+  // Admin SPA
   app.use("/admin", express.static(examDist, { index: false }));
-  // SPA fallback — every /admin/* path that isn't a static file gets index.html
   app.use("/admin", (_req, res) => {
+    res.sendFile(path.join(examDist, "index.html"));
+  });
+
+  // Public application form — same SPA, routed by the frontend
+  app.use("/apply", express.static(examDist, { index: false }));
+  app.use("/apply", (_req, res) => {
     res.sendFile(path.join(examDist, "index.html"));
   });
 }

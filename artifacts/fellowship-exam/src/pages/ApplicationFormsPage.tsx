@@ -13,65 +13,35 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import {
-  Plus, Link2, Copy, Check, Eye, Users, Clock, ToggleLeft, ChevronRight, ArrowLeft, ExternalLink, FileCheck, FileX, Loader2,
+  Plus, Link2, Copy, Check, Eye, Users, Clock, ChevronRight, ArrowLeft, ExternalLink,
+  FileCheck, FileX, Loader2, Trash2, Download,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface ApplicationForm {
-  id: number;
-  token: string;
-  programId: number;
-  programName: string | null;
-  title: string;
-  description: string | null;
-  deadline: string | null;
-  isActive: boolean;
-  createdAt: string;
-  submissionCount: number;
-  pendingCount: number;
+  id: number; token: string; programId: number; programName: string | null;
+  title: string; description: string | null; deadline: string | null;
+  isActive: boolean; createdAt: string; submissionCount: number; pendingCount: number;
 }
-
 interface Submission {
-  id: number;
-  formId: number;
-  status: string;
-  fullName: string;
-  email: string;
-  phone: string | null;
-  specialization: string | null;
-  centerPreference: string | null;
-  degree: string | null;
-  medicalCollege: string | null;
-  university: string | null;
-  medicalCouncilNumber: string | null;
-  dateOfBirth: string | null;
-  maritalStatus: string | null;
-  referralSource: string | null;
-  publications: string | null;
-  presentations: string | null;
-  lor1Url: string | null;
-  lor2Url: string | null;
-  paymentUrl: string | null;
-  photoUrl: string | null;
-  declarationAccepted: boolean | null;
-  submittedAt: string;
+  id: number; formId: number; status: string; fullName: string; email: string;
+  phone: string | null; specialization: string | null; centerPreference: string | null;
+  degree: string | null; medicalCollege: string | null; university: string | null;
+  medicalCouncilNumber: string | null; dateOfBirth: string | null; maritalStatus: string | null;
+  referralSource: string | null; publications: string | null; presentations: string | null;
+  lor1Url: string | null; lor2Url: string | null; paymentUrl: string | null;
+  photoUrl: string | null; declarationAccepted: boolean | null; submittedAt: string;
   reviewNotes: string | null;
 }
-
 interface Program { id: number; name: string; }
 
-const statusColors: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-800",
-  reviewed: "bg-blue-100 text-blue-800",
-  approved: "bg-green-100 text-green-800",
-  rejected: "bg-red-100 text-red-800",
+const STATUS_COLORS: Record<string, string> = {
+  pending: "bg-yellow-100 text-yellow-800", reviewed: "bg-blue-100 text-blue-800",
+  approved: "bg-green-100 text-green-800", rejected: "bg-red-100 text-red-800",
 };
 
-const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
-
 function buildFormLink(token: string) {
-  const origin = window.location.origin;
-  return `${origin}/apply/${token}`;
+  return `${window.location.origin}/apply/${token}`;
 }
 
 export default function ApplicationFormsPage() {
@@ -83,18 +53,18 @@ export default function ApplicationFormsPage() {
   const [viewFormId, setViewFormId] = useState<number | null>(null);
   const [viewSubId, setViewSubId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [createForm, setCreateForm] = useState({ programId: "", title: "", description: "", deadline: "" });
 
   const { data: forms = [], isLoading } = useQuery<ApplicationForm[]>({
     queryKey: ["application-forms"],
     queryFn: () => api.get<ApplicationForm[]>("/application-forms"),
   });
-
   const { data: programs = [] } = useQuery<Program[]>({
     queryKey: ["programs"],
     queryFn: () => api.get<Program[]>("/programs"),
   });
-
   const { data: submissions = [], isLoading: subsLoading } = useQuery<Submission[]>({
     queryKey: ["submissions", viewFormId],
     queryFn: () => api.get<Submission[]>(`/application-forms/${viewFormId}/submissions`),
@@ -116,7 +86,18 @@ export default function ApplicationFormsPage() {
   const toggleActive = useMutation({
     mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
       api.patch<ApplicationForm>(`/application-forms/${id}`, { isActive }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["application-forms"] }); },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["application-forms"] }),
+  });
+
+  const deleteForm = useMutation({
+    mutationFn: (id: number) => api.delete(`/application-forms/${id}`),
+    onSuccess: () => {
+      toast({ title: "Form deleted" });
+      qc.invalidateQueries({ queryKey: ["application-forms"] });
+      setDeleteConfirmId(null);
+      if (viewFormId === deleteConfirmId) setViewFormId(null);
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
   const updateSubmission = useMutation({
@@ -148,194 +129,210 @@ export default function ApplicationFormsPage() {
     toast({ title: "Link copied to clipboard" });
   };
 
+  const exportExcel = async (formId: number) => {
+    setExporting(true);
+    try {
+      const token = localStorage.getItem("fellowship_token");
+      const res = await fetch(`/api/application-forms/${formId}/export`, {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const disp = res.headers.get("Content-Disposition") ?? "";
+      const fname = disp.match(/filename="([^"]+)"/)?.[1] ?? `submissions-${formId}.xlsx`;
+      a.href = url;
+      a.download = fname;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast({ title: "Downloaded", description: "Submissions exported to Excel" });
+    } catch {
+      toast({ title: "Export failed", variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const viewedSub = submissions.find((s) => s.id === viewSubId);
   const viewedForm = forms.find((f) => f.id === viewFormId);
 
-  if (viewFormId !== null) {
+  // Submission detail view
+  if (viewFormId !== null && viewSubId !== null && viewedSub) {
     return (
       <div className="p-6 space-y-5">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={() => { setViewFormId(null); setViewSubId(null); }} className="gap-1">
-            <ArrowLeft className="h-4 w-4" /> Back
+          <Button variant="ghost" size="sm" onClick={() => setViewSubId(null)} className="gap-1">
+            <ArrowLeft className="h-4 w-4" /> Submissions
           </Button>
-          <div>
-            <h1 className="text-xl font-bold">{viewedForm?.title}</h1>
-            <p className="text-sm text-muted-foreground">{submissions.length} submissions · {viewedForm?.pendingCount} pending</p>
+          <Badge className={STATUS_COLORS[viewedSub.status] ?? ""}>{viewedSub.status}</Badge>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Card>
+            <CardHeader><CardTitle className="text-base">Personal Details</CardTitle></CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {[
+                ["Full Name", viewedSub.fullName], ["Email", viewedSub.email],
+                ["Phone", viewedSub.phone], ["Date of Birth", viewedSub.dateOfBirth],
+                ["Marital Status", viewedSub.maritalStatus],
+                ["Specialization Applied", viewedSub.specialization],
+                ["Center Preference", viewedSub.centerPreference],
+                ["Referral Source", viewedSub.referralSource],
+              ].filter(([, v]) => v).map(([k, v]) => (
+                <div key={k} className="flex justify-between border-b pb-1.5 last:border-0">
+                  <span className="font-medium text-muted-foreground">{k}</span>
+                  <span className="text-right max-w-48">{v}</span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-base">Education</CardTitle></CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              {[
+                ["Degree", viewedSub.degree], ["Medical College", viewedSub.medicalCollege],
+                ["University", viewedSub.university], ["MC Reg. Number", viewedSub.medicalCouncilNumber],
+                ["Publications", viewedSub.publications], ["Presentations", viewedSub.presentations],
+              ].filter(([, v]) => v).map(([k, v]) => (
+                <div key={k} className="flex justify-between border-b pb-1.5 last:border-0">
+                  <span className="font-medium text-muted-foreground">{k}</span>
+                  <span className="text-right max-w-48 truncate">{v}</span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-base">Documents</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
+              {[
+                { label: "LOR 1", url: viewedSub.lor1Url },
+                { label: "LOR 2", url: viewedSub.lor2Url },
+                { label: "Payment Reference", url: viewedSub.paymentUrl },
+                { label: "Passport Photo", url: viewedSub.photoUrl },
+              ].map(({ label, url }) => (
+                <div key={label} className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">{label}</span>
+                  {url ? (
+                    <Button size="sm" variant="outline" className="gap-1 text-xs h-7"
+                      onClick={() => window.open(url, "_blank")}>
+                      <ExternalLink className="h-3 w-3" /> Open
+                    </Button>
+                  ) : <span className="text-xs text-muted-foreground">Not provided</span>}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle className="text-base">Review Actions</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              <div>
+                <Label className="text-sm">Status</Label>
+                <Select value={viewedSub.status}
+                  onValueChange={(v) => updateSubmission.mutate({ id: viewedSub.id, status: v })}>
+                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="reviewed">Reviewed</SelectItem>
+                    <SelectItem value="rejected">Rejected</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <Separator />
+              <Button className="w-full gap-2"
+                onClick={() => approveSubmission.mutate(viewedSub.id)}
+                disabled={approveSubmission.isPending || viewedSub.status === "approved"}>
+                {approveSubmission.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck className="h-4 w-4" />}
+                {viewedSub.status === "approved" ? "Already Approved" : "Approve & Create Candidate"}
+              </Button>
+              <Button variant="destructive" className="w-full gap-2"
+                onClick={() => updateSubmission.mutate({ id: viewedSub.id, status: "rejected" })}
+                disabled={updateSubmission.isPending}>
+                <FileX className="h-4 w-4" /> Reject Application
+              </Button>
+              <p className="text-xs text-muted-foreground">Declaration: {viewedSub.declarationAccepted ? "Accepted" : "Not accepted"}</p>
+              <p className="text-xs text-muted-foreground">Submitted: {new Date(viewedSub.submittedAt).toLocaleString("en-IN")}</p>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  // Submissions list view
+  if (viewFormId !== null) {
+    return (
+      <div className="p-6 space-y-5">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="sm" onClick={() => { setViewFormId(null); setViewSubId(null); }} className="gap-1">
+              <ArrowLeft className="h-4 w-4" /> Back
+            </Button>
+            <div>
+              <h1 className="text-xl font-bold">{viewedForm?.title}</h1>
+              <p className="text-sm text-muted-foreground">{submissions.length} submissions · {viewedForm?.pendingCount} pending</p>
+            </div>
           </div>
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => exportExcel(viewFormId)} disabled={exporting || submissions.length === 0}>
+            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            Export to Excel
+          </Button>
         </div>
 
-        {viewSubId !== null && viewedSub ? (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setViewSubId(null)} className="gap-1">
-                <ArrowLeft className="h-4 w-4" /> Submissions
-              </Button>
-              <Badge className={statusColors[viewedSub.status] ?? ""}>{viewedSub.status}</Badge>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Card>
-                <CardHeader><CardTitle className="text-base">Personal Details</CardTitle></CardHeader>
-                <CardContent className="space-y-2 text-sm">
-                  {[
-                    ["Full Name", viewedSub.fullName],
-                    ["Email", viewedSub.email],
-                    ["Phone", viewedSub.phone],
-                    ["Date of Birth", viewedSub.dateOfBirth],
-                    ["Marital Status", viewedSub.maritalStatus],
-                    ["Specialization Applied", viewedSub.specialization],
-                    ["Center Preference", viewedSub.centerPreference],
-                    ["Referral Source", viewedSub.referralSource],
-                  ].filter(([, v]) => v).map(([k, v]) => (
-                    <div key={k} className="flex justify-between border-b pb-1.5 last:border-0">
-                      <span className="font-medium text-muted-foreground">{k}</span>
-                      <span className="text-right max-w-48">{v}</span>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader><CardTitle className="text-base">Education</CardTitle></CardHeader>
-                <CardContent className="space-y-2 text-sm">
-                  {[
-                    ["Degree", viewedSub.degree],
-                    ["Medical College", viewedSub.medicalCollege],
-                    ["University", viewedSub.university],
-                    ["MC Reg. Number", viewedSub.medicalCouncilNumber],
-                    ["Publications", viewedSub.publications],
-                    ["Presentations", viewedSub.presentations],
-                  ].filter(([, v]) => v).map(([k, v]) => (
-                    <div key={k} className="flex justify-between border-b pb-1.5 last:border-0">
-                      <span className="font-medium text-muted-foreground">{k}</span>
-                      <span className="text-right max-w-48 truncate">{v}</span>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader><CardTitle className="text-base">Documents</CardTitle></CardHeader>
-                <CardContent className="space-y-2">
-                  {[
-                    { label: "LOR 1", url: viewedSub.lor1Url },
-                    { label: "LOR 2", url: viewedSub.lor2Url },
-                    { label: "Payment Screenshot", url: viewedSub.paymentUrl },
-                    { label: "Passport Photo", url: viewedSub.photoUrl },
-                  ].map(({ label, url }) => (
-                    <div key={label} className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">{label}</span>
-                      {url ? (
-                        <Button size="sm" variant="outline" className="gap-1 text-xs h-7"
-                          onClick={() => window.open(url, "_blank")}>
-                          <ExternalLink className="h-3 w-3" /> Open
-                        </Button>
-                      ) : <span className="text-xs text-muted-foreground">Not provided</span>}
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader><CardTitle className="text-base">Review Actions</CardTitle></CardHeader>
-                <CardContent className="space-y-3">
-                  <div>
-                    <Label className="text-sm">Status</Label>
-                    <Select value={viewedSub.status}
-                      onValueChange={(v) => updateSubmission.mutate({ id: viewedSub.id, status: v })}>
-                      <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="reviewed">Reviewed</SelectItem>
-                        <SelectItem value="rejected">Rejected</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <Separator />
-                  <Button
-                    className="w-full gap-2"
-                    onClick={() => approveSubmission.mutate(viewedSub.id)}
-                    disabled={approveSubmission.isPending || viewedSub.status === "approved"}
-                  >
-                    {approveSubmission.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck className="h-4 w-4" />}
-                    {viewedSub.status === "approved" ? "Already Approved" : "Approve & Create Candidate"}
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    className="w-full gap-2"
-                    onClick={() => updateSubmission.mutate({ id: viewedSub.id, status: "rejected" })}
-                    disabled={updateSubmission.isPending}
-                  >
-                    <FileX className="h-4 w-4" /> Reject Application
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    Declaration: {viewedSub.declarationAccepted ? "Accepted" : "Not accepted"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Submitted: {new Date(viewedSub.submittedAt).toLocaleString("en-IN")}
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
+        {subsLoading ? (
+          <div className="text-center py-12 text-muted-foreground">Loading submissions…</div>
+        ) : submissions.length === 0 ? (
+          <div className="text-center py-12 text-muted-foreground">No submissions yet. Share the form link with candidates.</div>
         ) : (
-          <>
-            {subsLoading ? (
-              <div className="text-center py-12 text-muted-foreground">Loading submissions…</div>
-            ) : submissions.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">No submissions yet. Share the form link with candidates.</div>
-            ) : (
-              <Card>
-                <CardContent className="p-0">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead className="border-b bg-muted/40">
-                        <tr>
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">Email</th>
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">Specialization</th>
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">Submitted</th>
-                          <th className="text-right px-4 py-3 font-medium text-muted-foreground">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {submissions.map((s) => (
-                          <tr key={s.id} className="border-b last:border-0 hover:bg-muted/20">
-                            <td className="px-4 py-3 font-medium">{s.fullName}</td>
-                            <td className="px-4 py-3 text-muted-foreground text-xs">{s.email}</td>
-                            <td className="px-4 py-3">{s.specialization ?? "—"}</td>
-                            <td className="px-4 py-3">
-                              <Badge className={statusColors[s.status] ?? ""} variant="secondary">
-                                {s.status}
-                              </Badge>
-                            </td>
-                            <td className="px-4 py-3 text-xs text-muted-foreground">
-                              {new Date(s.submittedAt).toLocaleDateString("en-IN")}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <Button variant="ghost" size="sm" className="gap-1 h-7" onClick={() => setViewSubId(s.id)}>
-                                <Eye className="h-3.5 w-3.5" /> Review
-                              </Button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </>
+          <Card>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="border-b bg-muted/40">
+                    <tr>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">Email</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">Specialization</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">Submitted</th>
+                      <th className="text-right px-4 py-3 font-medium text-muted-foreground">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {submissions.map((s) => (
+                      <tr key={s.id} className="border-b last:border-0 hover:bg-muted/20">
+                        <td className="px-4 py-3 font-medium">{s.fullName}</td>
+                        <td className="px-4 py-3 text-muted-foreground text-xs">{s.email}</td>
+                        <td className="px-4 py-3">{s.specialization ?? "—"}</td>
+                        <td className="px-4 py-3">
+                          <Badge className={STATUS_COLORS[s.status] ?? ""} variant="secondary">{s.status}</Badge>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground">
+                          {new Date(s.submittedAt).toLocaleDateString("en-IN")}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button variant="ghost" size="sm" className="gap-1 h-7" onClick={() => setViewSubId(s.id)}>
+                            <Eye className="h-3.5 w-3.5" /> Review
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
         )}
       </div>
     );
   }
 
+  // Forms list view
   return (
     <div className="p-6 space-y-5">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Application Forms</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
-            Generate shareable links for candidate applications
-          </p>
+          <p className="text-muted-foreground text-sm mt-0.5">Generate shareable links for candidate applications</p>
         </div>
         <Button onClick={() => setCreateOpen(true)} className="gap-2">
           <Plus className="h-4 w-4" /> New Form
@@ -349,12 +346,8 @@ export default function ApplicationFormsPage() {
           <CardContent className="flex flex-col items-center justify-center py-16 text-center">
             <Link2 className="h-10 w-10 text-muted-foreground mb-3" />
             <h3 className="font-semibold text-lg">No forms yet</h3>
-            <p className="text-muted-foreground text-sm mt-1 mb-4">
-              Create an application form and share the link with candidates
-            </p>
-            <Button onClick={() => setCreateOpen(true)} className="gap-2">
-              <Plus className="h-4 w-4" /> Create First Form
-            </Button>
+            <p className="text-muted-foreground text-sm mt-1 mb-4">Create an application form and share the link with candidates</p>
+            <Button onClick={() => setCreateOpen(true)} className="gap-2"><Plus className="h-4 w-4" /> Create First Form</Button>
           </CardContent>
         </Card>
       ) : (
@@ -377,13 +370,10 @@ export default function ApplicationFormsPage() {
                       <p className="text-sm text-muted-foreground mt-1">{form.description}</p>
                     )}
                     <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground flex-wrap">
-                      <span className="flex items-center gap-1">
-                        <Users className="h-3 w-3" /> {form.submissionCount} submissions
-                      </span>
+                      <span className="flex items-center gap-1"><Users className="h-3 w-3" /> {form.submissionCount} submissions</span>
                       {form.deadline && (
                         <span className="flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          Deadline: {new Date(form.deadline).toLocaleDateString("en-IN")}
+                          <Clock className="h-3 w-3" /> Deadline: {new Date(form.deadline).toLocaleDateString("en-IN")}
                         </span>
                       )}
                       <span>Program: {form.programName ?? `#${form.programId}`}</span>
@@ -392,8 +382,7 @@ export default function ApplicationFormsPage() {
                       <code className="text-xs bg-muted rounded px-2 py-1 flex-1 truncate max-w-sm">
                         {buildFormLink(form.token)}
                       </code>
-                      <Button variant="outline" size="sm" className="gap-1 h-7 shrink-0"
-                        onClick={() => copyLink(form)}>
+                      <Button variant="outline" size="sm" className="gap-1 h-7 shrink-0" onClick={() => copyLink(form)}>
                         {copiedId === form.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                         {copiedId === form.id ? "Copied!" : "Copy"}
                       </Button>
@@ -402,14 +391,15 @@ export default function ApplicationFormsPage() {
                   <div className="flex items-center gap-2 flex-wrap shrink-0">
                     <div className="flex items-center gap-2">
                       <Label className="text-xs text-muted-foreground">Active</Label>
-                      <Switch
-                        checked={form.isActive}
-                        onCheckedChange={(v) => toggleActive.mutate({ id: form.id, isActive: v })}
-                      />
+                      <Switch checked={form.isActive}
+                        onCheckedChange={(v) => toggleActive.mutate({ id: form.id, isActive: v })} />
                     </div>
                     <Button variant="outline" size="sm" className="gap-1" onClick={() => setViewFormId(form.id)}>
-                      <Eye className="h-4 w-4" /> Submissions
-                      <ChevronRight className="h-3 w-3" />
+                      <Eye className="h-4 w-4" /> Submissions <ChevronRight className="h-3 w-3" />
+                    </Button>
+                    <Button variant="outline" size="sm" className="gap-1 text-destructive hover:text-destructive"
+                      onClick={() => setDeleteConfirmId(form.id)}>
+                      <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </div>
@@ -419,6 +409,7 @@ export default function ApplicationFormsPage() {
         </div>
       )}
 
+      {/* Create Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Create Application Form</DialogTitle></DialogHeader>
@@ -428,50 +419,51 @@ export default function ApplicationFormsPage() {
               <Select value={createForm.programId} onValueChange={(v) => setCreateForm((f) => ({ ...f, programId: v }))}>
                 <SelectTrigger><SelectValue placeholder="Select program" /></SelectTrigger>
                 <SelectContent>
-                  {programs.map((p) => (
-                    <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
-                  ))}
+                  {programs.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
               <Label>Form Title</Label>
-              <Input
-                placeholder="e.g., Fellowship Application Jan 2026"
-                value={createForm.title}
-                onChange={(e) => setCreateForm((f) => ({ ...f, title: e.target.value }))}
-              />
+              <Input placeholder="e.g., Fellowship Application Jan 2026"
+                value={createForm.title} onChange={(e) => setCreateForm((f) => ({ ...f, title: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
               <Label>Description (optional)</Label>
-              <Textarea
-                placeholder="Instructions or notes for candidates…"
-                value={createForm.description}
-                onChange={(e) => setCreateForm((f) => ({ ...f, description: e.target.value }))}
-                rows={3}
-              />
+              <Textarea placeholder="Instructions or notes for candidates…"
+                value={createForm.description} onChange={(e) => setCreateForm((f) => ({ ...f, description: e.target.value }))} rows={3} />
             </div>
             <div className="space-y-1.5">
               <Label>Application Deadline (optional)</Label>
-              <Input
-                type="datetime-local"
-                value={createForm.deadline}
-                onChange={(e) => setCreateForm((f) => ({ ...f, deadline: e.target.value }))}
-              />
+              <Input type="datetime-local" value={createForm.deadline}
+                onChange={(e) => setCreateForm((f) => ({ ...f, deadline: e.target.value }))} />
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button
-              disabled={!createForm.programId || !createForm.title || createMutation.isPending}
+            <Button disabled={!createForm.programId || !createForm.title || createMutation.isPending}
               onClick={() => createMutation.mutate({
-                programId: Number(createForm.programId),
-                title: createForm.title,
-                description: createForm.description || undefined,
-                deadline: createForm.deadline || undefined,
-              })}
-            >
+                programId: Number(createForm.programId), title: createForm.title,
+                description: createForm.description || undefined, deadline: createForm.deadline || undefined,
+              })}>
               {createMutation.isPending ? "Creating…" : "Create & Get Link"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirm Dialog */}
+      <Dialog open={deleteConfirmId !== null} onOpenChange={(o) => { if (!o) setDeleteConfirmId(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Delete Form?</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            This will permanently delete the form and all its submissions. This action cannot be undone.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteConfirmId(null)}>Cancel</Button>
+            <Button variant="destructive" disabled={deleteForm.isPending}
+              onClick={() => deleteConfirmId !== null && deleteForm.mutate(deleteConfirmId)}>
+              {deleteForm.isPending ? "Deleting…" : "Delete"}
             </Button>
           </DialogFooter>
         </DialogContent>

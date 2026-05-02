@@ -20,6 +20,7 @@ import ProfilePage from "@/pages/ProfilePage";
 import ResultsPage from "@/pages/ResultsPage";
 import ApplicationFormsPage from "@/pages/ApplicationFormsPage";
 import UnitsPage from "@/pages/UnitsPage";
+import ApplyPage from "@/pages/ApplyPage";
 import NotFound from "@/pages/not-found";
 import { Loader2 } from "lucide-react";
 
@@ -45,13 +46,11 @@ function AppRouter() {
 
   if (!user) return <LoginPage />;
 
-  // Force password reset intercepts all navigation
   if (user.forcePasswordReset) return <ForcePasswordResetPage />;
 
   return (
     <div className="flex min-h-screen bg-background">
       <AppSidebar />
-      {/* pt-14 on mobile offsets the fixed top bar; desktop needs none */}
       <main className="flex-1 overflow-y-auto pt-14 md:pt-0">
         <PageTransition>
           <Switch>
@@ -76,6 +75,22 @@ function AppRouter() {
 }
 
 function App() {
+  // Public apply route — render outside auth entirely
+  const applyMatch = window.location.pathname.match(/^\/apply\/([^/?#]+)/);
+  if (applyMatch) {
+    const token = applyMatch[1]!;
+    return (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <ThemeProvider>
+            <ApplyPage token={token} />
+            <Toaster />
+          </ThemeProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+  }
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
