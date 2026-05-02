@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRoute, Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -20,11 +20,251 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ChevronLeft, FileText, ListOrdered, ClipboardCheck, User as UserIcon, MapPin, BookOpen } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { ChevronLeft, FileText, ListOrdered, ClipboardCheck, User as UserIcon, MapPin, BookOpen, Brain } from "lucide-react";
 import { statusColor, statusLabel } from "@/lib/status";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/lib/auth";
+
+export function PsychometricTab({ candidateId }: { candidateId: number }) {
+  const [student, setStudent] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [score, setScore] = useState<number | string>("");
+  const [recommendation, setRecommendation] = useState<string>("");
+  const [file, setFile] = useState<File | null>(null);
+  const isCoordinator = user?.role === "admin" || user?.role === "exam_coordinator";
+
+  const fetchStudent = async () => {
+    try {
+      const token = localStorage.getItem("fellowship_token");
+      const res = await fetch(`http://localhost:8000/api/students/${candidateId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setStudent(data);
+        setScore(data.psychometric_score ?? "");
+        setRecommendation(data.psychometric_recommendation ?? "");
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchStudent();
+  }, [candidateId]);
+
+  const handleUpload = async () => {
+    if (!file) return;
+    const token = localStorage.getItem("fellowship_token");
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`http://localhost:8000/api/students/${candidateId}/psychometric/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData
+    });
+    if (res.ok) {
+      toast({ title: "PDF Uploaded" });
+      fetchStudent();
+    }
+  };
+
+  const handleSaveScore = async () => {
+    const token = localStorage.getItem("fellowship_token");
+    const res = await fetch(`http://localhost:8000/api/students/${candidateId}/psychometric/score`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ score: Number(score), recommendation })
+    });
+    if (res.ok) {
+      toast({ title: "Score Saved" });
+      fetchStudent();
+    }
+  };
+
+  if (loading) return <div className="p-4 text-muted-foreground">Loading...</div>;
+  if (!student) return <div className="p-4 text-muted-foreground">Student not found in new DB.</div>;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Psychometric Evaluation</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div>
+          <h3 className="text-sm font-medium mb-2">Psychometric Report PDF</h3>
+          {student.psychometric_pdf ? (
+            <div className="flex items-center gap-4">
+              <Button variant="outline" onClick={() => window.open(`http://localhost:8000${student.psychometric_pdf}`, "_blank")}>
+                <FileText className="mr-2 h-4 w-4" /> View PDF
+              </Button>
+            </div>
+          ) : (
+            <div className="text-sm text-muted-foreground mb-4">No report uploaded yet.</div>
+          )}
+          {isCoordinator && (
+            <div className="flex items-center gap-2 mt-4">
+              <input type="file" onChange={e => setFile(e.target.files?.[0] || null)} accept="application/pdf" className="text-sm" />
+              <Button onClick={handleUpload} disabled={!file} size="sm">Upload PDF</Button>
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 pt-4 border-t">
+          <div className="space-y-2">
+            <h3 className="text-sm font-medium">Score</h3>
+            {isCoordinator ? (
+              <input type="number" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={score} onChange={e => setScore(e.target.value)} placeholder="0-100" />
+            ) : (
+              <div className="text-2xl font-bold">{student.psychometric_score ?? "—"}</div>
+            )}
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-sm font-medium">Recommendation</h3>
+            {isCoordinator ? (
+              <Select value={recommendation} onValueChange={setRecommendation}>
+                <SelectTrigger><SelectValue placeholder="Select recommendation" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Recommended">Recommended</SelectItem>
+                  <SelectItem value="Cautiously Recommended">Cautiously Recommended</SelectItem>
+                  <SelectItem value="Not Recommended">Not Recommended</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : (
+              <div className="text-lg font-medium">{student.psychometric_recommendation ?? "—"}</div>
+            )}
+          </div>
+        </div>
+
+        {isCoordinator && (
+          <Button onClick={handleSaveScore} className="mt-4">Save Evaluation</Button>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function AllocationOverride({ candidateId }: { candidateId: number }) {
+  const [unit, setUnit] = useState("");
+  const [doctor, setDoctor] = useState("");
+  const { toast } = useToast();
+  
+  const handleOverride = async () => {
+    const token = localStorage.getItem("fellowship_token");
+    const res = await fetch(`http://localhost:8000/api/students/${candidateId}/allocation`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ allocated_unit: unit, allocated_doctor: doctor })
+    });
+    if (res.ok) {
+      toast({ title: "Allocation Overridden" });
+      setUnit("");
+      setDoctor("");
+    }
+  };
+
+  return (
+    <div className="mt-8 pt-6 border-t">
+      <h3 className="text-lg font-medium text-destructive mb-4">Manual Override Allocation</h3>
+      <div className="flex items-end gap-4">
+        <div className="flex-1">
+          <div className="text-sm font-medium mb-1">Allocated Unit</div>
+          <Input value={unit} onChange={e => setUnit(e.target.value)} placeholder="e.g. Bangalore" />
+        </div>
+        <div className="flex-1">
+          <div className="text-sm font-medium mb-1">Allocated Doctor</div>
+          <Input value={doctor} onChange={e => setDoctor(e.target.value)} placeholder="e.g. Dr. Priya" />
+        </div>
+        <Button variant="destructive" onClick={handleOverride} disabled={!unit || !doctor}>Override</Button>
+      </div>
+    </div>
+  );
+}
+
+function OfferLetterGenerator({ candidateId }: { candidateId: number }) {
+  const [loading, setLoading] = useState(false);
+  const [allocatedUnit, setAllocatedUnit] = useState<string | null>(null);
+  const [allocatedDoctor, setAllocatedDoctor] = useState<string | null>(null);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    const fetchStudent = async () => {
+      const token = localStorage.getItem("fellowship_token");
+      const res = await fetch(`http://localhost:8000/api/students/${candidateId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAllocatedUnit(data.allocated_unit || null);
+        setAllocatedDoctor(data.allocated_doctor || null);
+      }
+    };
+    fetchStudent();
+  }, [candidateId]);
+
+  const handleGenerate = async (force: boolean = false) => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem("fellowship_token");
+      const res = await fetch(`http://localhost:8000/api/offer-letter/${candidateId}?force=${force}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        // Find extension from headers or default to pdf
+        const cd = res.headers.get("content-disposition");
+        let ext = "pdf";
+        if (cd && cd.includes(".docx")) ext = "docx";
+        
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `Offer_Letter_${candidateId}.${ext}`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        toast({ title: ext === "pdf" ? "Offer Letter PDF Downloaded" : "Offer Letter DOCX Downloaded (PDF fallback)" });
+      } else {
+        const err = await res.json();
+        toast({ variant: "destructive", title: "Error", description: err.detail || "Failed to generate offer letter" });
+      }
+    } catch (e) {
+      toast({ variant: "destructive", title: "Error generating letter" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const isAllocated = allocatedUnit && allocatedDoctor;
+
+  return (
+    <div className="mt-8 pt-6 border-t">
+      <h3 className="text-lg font-medium mb-4">Offer Letter</h3>
+      <div className="flex items-center gap-4">
+        {!isAllocated && (
+          <div className="text-sm text-destructive font-medium">Complete allocation before generating letter</div>
+        )}
+        <Button onClick={() => handleGenerate(false)} disabled={!isAllocated || loading}>
+          {loading ? "Generating..." : "Download Offer Letter"}
+        </Button>
+        {isAllocated && (
+          <Button variant="outline" onClick={() => handleGenerate(true)} disabled={loading}>
+            Force Regenerate
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export default function CandidateDetailPage() {
+  const { user } = useAuth();
   const [, params] = useRoute<{ id: string }>("/candidates/:id");
   const id = Number(params?.id);
   const queryClient = useQueryClient();
@@ -102,10 +342,15 @@ export default function CandidateDetailPage() {
           <TabsTrigger value="profile"><UserIcon className="h-4 w-4 mr-1" /> Profile</TabsTrigger>
           <TabsTrigger value="preferences"><ListOrdered className="h-4 w-4 mr-1" /> Preferences</TabsTrigger>
           <TabsTrigger value="documents"><FileText className="h-4 w-4 mr-1" /> Documents</TabsTrigger>
+          <TabsTrigger value="psychometric"><Brain className="h-4 w-4 mr-1" /> Psychometric</TabsTrigger>
           <TabsTrigger value="exams"><BookOpen className="h-4 w-4 mr-1" /> Assigned Exams</TabsTrigger>
           <TabsTrigger value="attempts"><ClipboardCheck className="h-4 w-4 mr-1" /> Exam Attempts</TabsTrigger>
           <TabsTrigger value="assignment"><MapPin className="h-4 w-4 mr-1" /> Unit</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="psychometric">
+          <PsychometricTab candidateId={id} />
+        </TabsContent>
 
         <TabsContent value="profile">
           <Card><CardContent className="grid grid-cols-2 gap-4 pt-6">
@@ -212,6 +457,13 @@ export default function CandidateDetailPage() {
               </div>
               <Button onClick={() => unitId && assignMutation.mutate({ candidateId: id, data: { unitId: Number(unitId) } })} disabled={!unitId || assignMutation.isPending}>Assign</Button>
             </div>
+            {user?.role === "admin" || user?.role === "exam_coordinator" ? (
+              <>
+                <AllocationOverride candidateId={id} />
+                {/* Note: Fetching actual allocation from FastAPI backend inside the component */}
+                <OfferLetterGenerator candidateId={id} />
+              </>
+            ) : null}
           </CardContent></Card>
         </TabsContent>
       </Tabs>

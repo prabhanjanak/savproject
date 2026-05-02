@@ -14,6 +14,7 @@ import {
   Activity,
   ListOrdered
 } from "lucide-react";
+import { ModeToggle } from "@/components/ModeToggle";
 
 export function Sidebar() {
   const { user, logout } = useAuth();
@@ -25,7 +26,7 @@ export function Sidebar() {
 
   const links = [];
 
-  if (role === "super_admin" || role === "program_admin") {
+  if (role === "admin") {
     links.push(
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/programs", label: "Programs", icon: BookOpen },
@@ -34,14 +35,21 @@ export function Sidebar() {
       { href: "/exams", label: "Exams", icon: FileText },
       { href: "/candidates", label: "Candidates", icon: Users },
       { href: "/rankings", label: "Rankings", icon: ListOrdered },
-      { href: "/allocations", label: "Allocations", icon: ClipboardList }
+      { href: "/seat-matrix", label: "Seat Matrix", icon: ClipboardList },
+      { href: "/allocations", label: "Allocations", icon: ClipboardList },
+      { href: "/panels", label: "Panels", icon: Activity },
+      { href: "/staff", label: "Staff Users", icon: Users }
     );
-    if (role === "super_admin") {
-      links.push({ href: "/staff", label: "Staff Users", icon: Users });
-    }
   } else if (role === "exam_coordinator") {
     links.push(
-      { href: "/coordinator", label: "Coordinator Home", icon: LayoutDashboard }
+      { href: "/coordinator", label: "Coordinator Home", icon: LayoutDashboard },
+      { href: "/panels", label: "Panels", icon: Activity },
+      { href: "/seat-matrix", label: "Seat Matrix", icon: ClipboardList },
+      { href: "/rankings", label: "Rankings", icon: ListOrdered }
+    );
+  } else if (role === "unit_coordinator") {
+    links.push(
+      { href: "/units", label: "Unit Management", icon: MapPin }
     );
   } else if (role === "doctor") {
     links.push(
@@ -49,16 +57,7 @@ export function Sidebar() {
     );
   }
 
-  // Student navigation might be different, but if using same sidebar:
-  if (role === "student") {
-    links.push(
-      { href: "/student", label: "My Profile", icon: Users },
-      { href: "/student/exams", label: "Exams", icon: FileText },
-      { href: "/student/preferences", label: "Preferences", icon: ListOrdered },
-      { href: "/student/documents", label: "Documents", icon: ClipboardList },
-      { href: "/student/allocation", label: "Allocation", icon: GraduationCap }
-    );
-  }
+  links.push({ href: "/profile", label: "My Profile", icon: Users });
 
   return (
     <aside className="w-64 border-r bg-card flex flex-col h-[calc(100vh-4rem)]">
@@ -84,15 +83,20 @@ export function Sidebar() {
           })}
         </nav>
       </div>
-      <div className="p-4 border-t">
-        <div className="mb-4 px-2">
-          <p className="text-sm font-medium truncate">{user.fullName}</p>
+      <div className="p-4 border-t flex flex-col gap-2">
+        <div className="px-2">
+          <p className="text-sm font-medium truncate">Hello, {(user as any).name || user.email.split('@')[0]}</p>
           <p className="text-xs text-muted-foreground truncate">{user.email}</p>
         </div>
-        <Button variant="outline" className="w-full justify-start text-destructive" onClick={logout}>
-          <LogOut className="h-4 w-4 mr-2" />
-          Logout
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" className="flex-1 justify-start text-destructive" onClick={logout}>
+            <LogOut className="h-4 w-4 mr-2" />
+            Logout
+          </Button>
+          <div className="flex-none">
+            <ModeToggle />
+          </div>
+        </div>
       </div>
     </aside>
   );

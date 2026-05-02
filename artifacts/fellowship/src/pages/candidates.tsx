@@ -12,8 +12,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Search } from "lucide-react";
+import { Search, RefreshCcw } from "lucide-react";
 import { statusColor, statusLabel } from "@/lib/status";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 
 const STATUSES = [
   "registered", "documents_pending", "exam_pending", "exam_completed",
@@ -25,6 +27,8 @@ export default function CandidatesPage() {
   const [unitId, setUnitId] = useState<string>("all");
   const [status, setStatus] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [isSyncing, setIsSyncing] = useState(false);
+  const { toast } = useToast();
 
   const params = useMemo(() => {
     const p: Record<string, number | string> = {};
@@ -52,11 +56,48 @@ export default function CandidatesPage() {
     );
   }, [candidates, search]);
 
+  const handleSync = async () => {
+    const spreadsheetId = prompt("Enter Google Spreadsheet ID:", localStorage.getItem("spreadsheetId") || "");
+    if (!spreadsheetId) return;
+    
+    localStorage.setItem("spreadsheetId", spreadsheetId);
+    setIsSyncing(true);
+    try {
+      const res = await fetch("http://localhost:8000/api/sync-students", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spreadsheet_id: spreadsheetId })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Sync failed");
+      
+      toast({
+        title: "Sync Successful",
+        description: `Inserted: ${data.inserted}, Updated: ${data.updated}, Skipped: ${data.skipped}`,
+      });
+      window.location.reload();
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Sync Failed",
+        description: err.message,
+      });
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Candidates</h1>
-        <p className="text-muted-foreground">All registered fellowship applicants across programs.</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Candidates</h1>
+          <p className="text-muted-foreground">All registered fellowship applicants across programs.</p>
+        </div>
+        <Button onClick={handleSync} disabled={isSyncing} className="gap-2">
+          <RefreshCcw className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} />
+          {isSyncing ? "Syncing..." : "Sync Students"}
+        </Button>
       </div>
 
       <Card>

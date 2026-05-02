@@ -1,69 +1,140 @@
-import { useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  useGetMyCandidate,
-  useUpdateMyCandidate,
-  getGetMyCandidateQueryKey,
-} from "@workspace/api-client-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useState, useEffect } from "react";
+import { useAuth } from "@/lib/auth";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 
 export default function ProfilePage() {
-  const { data: cand } = useGetMyCandidate({ query: { queryKey: getGetMyCandidateQueryKey() } });
-  const queryClient = useQueryClient();
+  const { user } = useAuth();
   const { toast } = useToast();
-  const [form, setForm] = useState({
-    fullName: "", phone: "", dateOfBirth: "", gender: "", qualification: "", collegeName: "", address: "",
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [profile, setProfile] = useState({
+    name: "",
+    phone: "",
+    address: "",
+    emp_id: "",
+    email: "",
+    role: "",
   });
 
   useEffect(() => {
-    if (cand) {
-      setForm({
-        fullName: cand.fullName,
-        phone: cand.phone,
-        dateOfBirth: cand.dateOfBirth ?? "",
-        gender: cand.gender ?? "",
-        qualification: cand.qualification ?? "",
-        collegeName: cand.collegeName ?? "",
-        address: cand.address ?? "",
+    const fetchProfile = async () => {
+      const token = localStorage.getItem("fellowship_token");
+      try {
+        const res = await fetch("http://localhost:8000/api/users/me", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setProfile({
+            name: data.name || "",
+            phone: data.phone || "",
+            address: data.address || "",
+            emp_id: data.emp_id || "",
+            email: data.email || "",
+            role: data.role || "",
+          });
+        }
+      } catch (e) {
+        toast({ variant: "destructive", title: "Failed to load profile" });
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchProfile();
+  }, [toast]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    const token = localStorage.getItem("fellowship_token");
+    try {
+      const res = await fetch("http://localhost:8000/api/users/me", {
+        method: "PUT",
+        headers: { 
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}` 
+        },
+        body: JSON.stringify({
+          name: profile.name,
+          phone: profile.phone,
+          address: profile.address,
+          emp_id: profile.emp_id,
+        })
       });
+      if (res.ok) {
+        toast({ title: "Profile updated successfully" });
+      } else {
+        toast({ variant: "destructive", title: "Failed to update profile" });
+      }
+    } catch (e) {
+      toast({ variant: "destructive", title: "Error" });
+    } finally {
+      setSaving(false);
     }
-  }, [cand]);
+  };
 
-  const updateMutation = useUpdateMyCandidate({
-    mutation: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getGetMyCandidateQueryKey() });
-        toast({ title: "Profile updated" });
-      },
-    },
-  });
-
-  if (!cand) return <div>Loading…</div>;
+  if (loading) return <div className="p-8">Loading profile...</div>;
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Your Profile</h1>
-        <p className="text-muted-foreground">Keep your personal details up to date.</p>
-      </div>
+    <div className="max-w-2xl mx-auto py-8">
       <Card>
-        <CardHeader><CardTitle>Personal information</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-4">
-            <div><Label>Full name</Label><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></div>
-            <div><Label>Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
-            <div><Label>Date of birth</Label><Input type="date" value={form.dateOfBirth} onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })} /></div>
-            <div><Label>Gender</Label><Input value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })} /></div>
-            <div><Label>Qualification</Label><Input value={form.qualification} onChange={(e) => setForm({ ...form, qualification: e.target.value })} /></div>
-            <div><Label>College</Label><Input value={form.collegeName} onChange={(e) => setForm({ ...form, collegeName: e.target.value })} /></div>
+        <CardHeader>
+          <CardTitle>My Profile</CardTitle>
+          <CardDescription>Update your personal and employment details here.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Email (Read-only)</Label>
+              <Input value={profile.email} disabled />
+            </div>
+            <div className="space-y-2">
+              <Label>Role (Read-only)</Label>
+              <Input value={profile.role} disabled className="capitalize" />
+            </div>
           </div>
-          <div><Label>Address</Label><Textarea rows={3} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
-          <Button onClick={() => updateMutation.mutate({ data: form })} disabled={updateMutation.isPending} className="bg-gradient-to-r from-orange-500 to-amber-500">Save changes</Button>
+          <div className="space-y-2">
+            <Label>Full Name</Label>
+            <Input 
+              value={profile.name} 
+              onChange={e => setProfile({...profile, name: e.target.value})} 
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Phone Number</Label>
+              <Input 
+                value={profile.phone} 
+                onChange={e => setProfile({...profile, phone: e.target.value})} 
+                placeholder="+91..."
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Employee ID</Label>
+              <Input 
+                value={profile.emp_id} 
+                onChange={e => setProfile({...profile, emp_id: e.target.value})} 
+                placeholder="EMP123"
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Address</Label>
+            <Input 
+              value={profile.address} 
+              onChange={e => setProfile({...profile, address: e.target.value})} 
+              placeholder="Full address"
+            />
+          </div>
+          
+          <div className="flex justify-end pt-4">
+            <Button onClick={handleSave} disabled={saving}>
+              {saving ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>
