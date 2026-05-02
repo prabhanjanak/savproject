@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,9 +16,26 @@ interface DashboardStats {
   recentActivity: Array<{ message: string; time: string }>;
 }
 
-function StatCard({ title, value, icon: Icon, color }: { title: string; value: number | string; icon: React.ElementType; color: string }) {
+function StatCard({
+  title,
+  value,
+  icon: Icon,
+  color,
+  href,
+}: {
+  title: string;
+  value: number | string;
+  icon: React.ElementType;
+  color: string;
+  href?: string;
+}) {
+  const [, navigate] = useLocation();
+
   return (
-    <Card>
+    <Card
+      onClick={() => href && navigate(href)}
+      className={href ? "cursor-pointer transition-all hover:shadow-md hover:-translate-y-0.5 active:translate-y-0" : ""}
+    >
       <CardContent className="flex items-center gap-4 pt-6">
         <div className={`p-3 rounded-xl ${color}`}>
           <Icon className="h-5 w-5 text-white" />
@@ -78,8 +96,8 @@ export default function DashboardPage() {
           <p className="text-muted-foreground mt-1">Fellowship Candidate Portal</p>
         </div>
         <div className="grid gap-4 md:grid-cols-3">
-          <StatCard title="Assigned Exams" value="—" icon={BookOpen} color="bg-orange-500" />
-          <StatCard title="Completed Exams" value="—" icon={ClipboardList} color="bg-blue-600" />
+          <StatCard title="Assigned Exams" value="—" icon={BookOpen} color="bg-orange-500" href="/exams" />
+          <StatCard title="Completed Exams" value="—" icon={ClipboardList} color="bg-blue-600" href="/results" />
           <StatCard title="Allocation Status" value="Pending" icon={Award} color="bg-emerald-600" />
         </div>
         <Card>
@@ -96,6 +114,13 @@ export default function DashboardPage() {
     );
   }
 
+  const role = user?.role ?? "";
+  const canSeeUnits      = ["super_admin","program_admin","unit_coordinator"].includes(role);
+  const canSeeCandidates = ["super_admin","program_admin","central_exam_coordinator","unit_coordinator"].includes(role);
+  const canSeeExams      = ["super_admin","program_admin","central_exam_coordinator"].includes(role);
+  const canSeeAllocations= ["super_admin","program_admin"].includes(role);
+  const canSeePrograms   = ["super_admin","program_admin"].includes(role);
+
   return (
     <div className="p-6 space-y-6">
       <div>
@@ -104,12 +129,48 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard title="Total Candidates" value={stats?.totalCandidates ?? "—"} icon={Users} color="bg-orange-500" />
-        <StatCard title="Active Exams" value={stats?.totalExams ?? "—"} icon={BookOpen} color="bg-blue-600" />
-        <StatCard title="Programs" value={stats?.totalPrograms ?? "—"} icon={ClipboardList} color="bg-purple-600" />
-        <StatCard title="Allocations" value={stats?.totalAllocations ?? "—"} icon={Award} color="bg-emerald-600" />
-        <StatCard title="Units" value={stats?.totalUnits ?? "—"} icon={Building2} color="bg-indigo-600" />
-        <StatCard title="Pending Review" value={stats?.pendingCandidates ?? "—"} icon={BarChart3} color="bg-amber-600" />
+        <StatCard
+          title="Total Candidates"
+          value={stats?.totalCandidates ?? "—"}
+          icon={Users}
+          color="bg-orange-500"
+          href={canSeeCandidates ? "/candidates" : undefined}
+        />
+        <StatCard
+          title="Active Exams"
+          value={stats?.totalExams ?? "—"}
+          icon={BookOpen}
+          color="bg-blue-600"
+          href={canSeeExams ? "/exams" : undefined}
+        />
+        <StatCard
+          title="Programs"
+          value={stats?.totalPrograms ?? "—"}
+          icon={ClipboardList}
+          color="bg-purple-600"
+          href={canSeePrograms ? "/programs" : undefined}
+        />
+        <StatCard
+          title="Allocations"
+          value={stats?.totalAllocations ?? "—"}
+          icon={Award}
+          color="bg-emerald-600"
+          href={canSeeAllocations ? "/allocations" : undefined}
+        />
+        <StatCard
+          title="Units"
+          value={stats?.totalUnits ?? "—"}
+          icon={Building2}
+          color="bg-indigo-600"
+          href={canSeeUnits ? "/units" : undefined}
+        />
+        <StatCard
+          title="Pending Review"
+          value={stats?.pendingCandidates ?? "—"}
+          icon={BarChart3}
+          color="bg-amber-600"
+          href={canSeeCandidates ? "/candidates" : undefined}
+        />
       </div>
 
       {candidates && candidates.length > 0 && (
