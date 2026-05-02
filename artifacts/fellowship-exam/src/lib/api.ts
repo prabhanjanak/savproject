@@ -18,6 +18,13 @@ export interface User {
   forcePasswordReset: boolean;
 }
 
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 function getToken(): string | null {
   return localStorage.getItem("fellowship_token");
 }
@@ -41,7 +48,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error ?? res.statusText);
+    throw new ApiError(res.status, body.error ?? res.statusText);
   }
   return res.json() as Promise<T>;
 }

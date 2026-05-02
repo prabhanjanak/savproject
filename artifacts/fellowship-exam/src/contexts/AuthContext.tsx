@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { api, setToken, clearToken, type User } from "@/lib/api";
+import { api, setToken, clearToken, ApiError, type User } from "@/lib/api";
 
 interface AuthContextType {
   user: User | null;
@@ -21,8 +21,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const me = await api.get<User>("/auth/me");
       setUser(me);
-    } catch {
-      clearToken();
+    } catch (err) {
+      // Only clear the stored token when the server explicitly rejects it (401).
+      // Network errors, server restarts, or 5xx responses must NOT log the user out.
+      if (err instanceof ApiError && err.status === 401) {
+        clearToken();
+      }
     } finally {
       setLoading(false);
     }
