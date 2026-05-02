@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import logoUrl from "@assets/seh_sav_logo_1777703794142.jpg";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import {
@@ -57,7 +58,7 @@ export default function AppSidebar() {
     <aside className="flex flex-col w-64 min-h-screen bg-sidebar border-r border-sidebar-border">
       <div className="p-4 border-b border-sidebar-border">
         <div className="flex items-center gap-3">
-          <img src="/sankara-logo.jpg" alt="SAV" className="h-10 w-10 rounded-lg object-contain bg-white p-1 flex-shrink-0" />
+          <img src={logoUrl} alt="SAV" className="h-10 w-10 rounded-lg object-contain bg-white p-1 flex-shrink-0" />
           <div className="min-w-0">
             <p className="text-xs font-bold text-sidebar-foreground leading-tight truncate">Sankara Academy</p>
             <p className="text-[10px] text-sidebar-foreground/60 truncate">of Vision</p>

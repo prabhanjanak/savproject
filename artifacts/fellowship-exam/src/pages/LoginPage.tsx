@@ -1,4 +1,5 @@
 import { useState } from "react";
+import logoUrl from "@assets/seh_sav_logo_1777703794142.jpg";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +34,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-3">
           <img
-            src="/sankara-logo.jpg"
+            src={logoUrl}
             alt="Sankara Eye Foundation"
             className="h-20 w-auto mx-auto rounded-xl shadow-lg object-contain bg-white p-2"
           />
