@@ -13,6 +13,8 @@ import {
   examsTable,
   interviewScoresTable,
   allocationsTable,
+  doctorAssignmentsTable,
+  candidateExamAssignmentsTable,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middleware/auth";
 
@@ -259,11 +261,24 @@ router.post("/candidates/:candidateId/assign-unit", requireAuth, requireRole("su
   });
 });
 
+// Helper: cascade-delete all related records for a set of candidate IDs
+async function cascadeDeleteCandidates(ids: number[]) {
+  const { inArray } = await import("drizzle-orm");
+  await db.delete(interviewScoresTable).where(inArray(interviewScoresTable.candidateId, ids));
+  await db.delete(doctorAssignmentsTable).where(inArray(doctorAssignmentsTable.candidateId, ids));
+  await db.delete(documentsTable).where(inArray(documentsTable.candidateId, ids));
+  await db.delete(allocationsTable).where(inArray(allocationsTable.candidateId, ids));
+  await db.delete(candidateExamAssignmentsTable).where(inArray(candidateExamAssignmentsTable.candidateId, ids));
+  await db.delete(examAttemptsTable).where(inArray(examAttemptsTable.candidateId, ids));
+  await db.delete(candidatePreferencesTable).where(inArray(candidatePreferencesTable.candidateId, ids));
+  await db.delete(candidatesTable).where(inArray(candidatesTable.id, ids));
+}
+
 // DELETE single candidate
 router.delete("/candidates/:id", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
   const id = Number(req.params.id);
   if (!id) { res.status(400).json({ error: "Invalid id" }); return; }
-  await db.delete(candidatesTable).where(eq(candidatesTable.id, id));
+  await cascadeDeleteCandidates([id]);
   res.json({ success: true });
 });
 
@@ -271,8 +286,7 @@ router.delete("/candidates/:id", requireAuth, requireRole("super_admin", "progra
 router.post("/candidates/bulk-delete", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
   const { ids } = req.body as { ids: number[] };
   if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids array required" }); return; }
-  const { inArray } = await import("drizzle-orm");
-  await db.delete(candidatesTable).where(inArray(candidatesTable.id, ids));
+  await cascadeDeleteCandidates(ids);
   res.json({ success: true, deleted: ids.length });
 });
 
