@@ -1,7 +1,13 @@
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const API_BASE = `${BASE}/api`;
 
-export type Role = "super_admin" | "program_admin" | "exam_coordinator" | "doctor" | "student";
+export type Role =
+  | "super_admin"
+  | "program_admin"
+  | "central_exam_coordinator"
+  | "unit_coordinator"
+  | "doctor"
+  | "student";
 
 export interface User {
   id: number;
@@ -10,6 +16,7 @@ export interface User {
   role: Role;
   unitId: number | null;
   programId: number | null;
+  forcePasswordReset: boolean;
 }
 
 function getToken(): string | null {
@@ -47,5 +54,3 @@ export const api = {
   patch: <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(body) }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
 };
-
-export type { };

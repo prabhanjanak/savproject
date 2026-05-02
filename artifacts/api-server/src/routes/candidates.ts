@@ -4,6 +4,7 @@ import {
   db,
   candidatesTable,
   unitsTable,
+  usersTable,
   programsTable,
   specialitiesTable,
   candidatePreferencesTable,
@@ -104,15 +105,14 @@ async function fullCandidate(c: typeof candidatesTable.$inferSelect) {
   };
 }
 
-router.get("/candidates", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator", "doctor"), async (req, res) => {
+router.get("/candidates", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator", "doctor"), async (req, res) => {
   const programId = req.query["programId"] ? Number(req.query["programId"]) : undefined;
   const unitIdRaw = req.query["unitId"] ? Number(req.query["unitId"]) : undefined;
   const status = req.query["status"] as string | undefined;
 
-  // Coordinator: force their unit
+  // Unit coordinator: force-filter to their unit
   let effectiveUnit = unitIdRaw;
-  if (req.user!.role === "central_exam_coordinator") {
-    const { usersTable } = await import("@workspace/db");
+  if (req.user!.role === "unit_coordinator") {
     const [u] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.userId));
     effectiveUnit = u?.unitId ?? -1;
   }

@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import AppSidebar from "@/components/AppSidebar";
 import LoginPage from "@/pages/LoginPage";
+import ForcePasswordResetPage from "@/pages/ForcePasswordResetPage";
 import DashboardPage from "@/pages/DashboardPage";
 import CandidatesPage from "@/pages/CandidatesPage";
 import ExamsPage from "@/pages/ExamsPage";
@@ -14,7 +15,6 @@ import UsersPage from "@/pages/UsersPage";
 import InterviewsPage from "@/pages/InterviewsPage";
 import RankingsPage from "@/pages/RankingsPage";
 import AllocationsPage from "@/pages/AllocationsPage";
-import UnitsPage from "@/pages/UnitsPage";
 import ProfilePage from "@/pages/ProfilePage";
 import ResultsPage from "@/pages/ResultsPage";
 import ApplicationFormsPage from "@/pages/ApplicationFormsPage";
@@ -43,6 +43,9 @@ function AppRouter() {
 
   if (!user) return <LoginPage />;
 
+  // Force password reset intercepts all navigation
+  if (user.forcePasswordReset) return <ForcePasswordResetPage />;
+
   return (
     <div className="flex min-h-screen bg-background">
       <AppSidebar />
@@ -50,7 +53,6 @@ function AppRouter() {
         <Switch>
           <Route path="/" component={DashboardPage} />
           <Route path="/programs" component={ProgramsPage} />
-          <Route path="/units" component={UnitsPage} />
           <Route path="/users" component={UsersPage} />
           <Route path="/candidates" component={CandidatesPage} />
           <Route path="/exams" component={ExamsPage} />

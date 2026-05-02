@@ -449,7 +449,7 @@ export default function ApplyPage() {
                       </thead>
                       <tbody>
                         {DIAGNOSTIC_SKILLS.map((skill, i) => (
-                          <tr key={skill} className={i % 2 === 0 ? "bg-white" : "bg-muted/20"}>
+                          <tr key={skill} className={i % 2 === 0 ? "bg-background" : "bg-muted/20"}>
                             <td className="px-3 py-2 text-sm">{skill}</td>
                             {["Beginner", "Intermediate", "Expert"].map((level) => (
                               <td key={level} className="text-center px-2 py-2">
@@ -487,7 +487,7 @@ export default function ApplyPage() {
                       </thead>
                       <tbody>
                         {SURGICAL_PROCEDURES.map((proc, i) => (
-                          <tr key={proc} className={i % 2 === 0 ? "bg-white" : "bg-muted/20"}>
+                          <tr key={proc} className={i % 2 === 0 ? "bg-background" : "bg-muted/20"}>
                             <td className="px-3 py-2">{proc}</td>
                             <td className="px-2 py-2 text-center">
                               <Input

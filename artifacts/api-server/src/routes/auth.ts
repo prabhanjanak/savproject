@@ -6,6 +6,18 @@ import { requireAuth } from "../middleware/auth";
 
 const router: Router = Router();
 
+function formatUser(user: typeof usersTable.$inferSelect) {
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    role: user.role,
+    unitId: user.unitId,
+    programId: user.programId,
+    forcePasswordReset: user.forcePasswordReset,
+  };
+}
+
 router.post("/auth/login", async (req, res) => {
   const { email, password } = req.body as { email: string; password: string };
   if (!email || !password) {
@@ -32,58 +44,7 @@ router.post("/auth/login", async (req, res) => {
     return;
   }
   const token = signToken({ userId: user.id, email: user.email, role: user.role });
-  res.json({
-    token,
-    user: {
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      role: user.role,
-      unitId: user.unitId,
-      programId: user.programId,
-    },
-  });
-});
-
-router.post("/auth/register-student", async (req, res) => {
-  const { email, password, fullName } = req.body as { email: string; password: string; fullName: string };
-  if (!email || !password || !fullName) {
-    res.status(400).json({ error: "All fields required" });
-    return;
-  }
-  const lowered = email.toLowerCase().trim();
-  if (!lowered.endsWith("@sankaraeye.com")) {
-    res.status(403).json({ error: "Only @sankaraeye.com accounts are allowed" });
-    return;
-  }
-  const existing = await db.select().from(usersTable).where(eq(usersTable.email, lowered));
-  if (existing.length > 0) {
-    res.status(409).json({ error: "Email already exists" });
-    return;
-  }
-  const passwordHash = await hashPassword(password);
-  const [user] = await db.insert(usersTable).values({
-    email: lowered,
-    passwordHash,
-    fullName,
-    role: "student",
-  }).returning();
-  if (!user) {
-    res.status(500).json({ error: "Failed to create account" });
-    return;
-  }
-  const token = signToken({ userId: user.id, email: user.email, role: user.role });
-  res.json({
-    token,
-    user: {
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      role: user.role,
-      unitId: user.unitId,
-      programId: user.programId,
-    },
-  });
+  res.json({ token, user: formatUser(user) });
 });
 
 router.get("/auth/me", requireAuth, async (req, res) => {
@@ -93,14 +54,68 @@ router.get("/auth/me", requireAuth, async (req, res) => {
     res.status(404).json({ error: "User not found" });
     return;
   }
-  res.json({
-    id: user.id,
-    email: user.email,
-    fullName: user.fullName,
-    role: user.role,
-    unitId: user.unitId,
-    programId: user.programId,
-  });
+  res.json(formatUser(user));
+});
+
+router.post("/auth/change-password", requireAuth, async (req, res) => {
+  const userId = req.user!.userId;
+  const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string };
+  if (!currentPassword || !newPassword) {
+    res.status(400).json({ error: "Both current and new password required" });
+    return;
+  }
+  if (newPassword.length < 8) {
+    res.status(400).json({ error: "New password must be at least 8 characters" });
+    return;
+  }
+  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  if (!user) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  const ok = await comparePassword(currentPassword, user.passwordHash);
+  if (!ok) {
+    res.status(401).json({ error: "Current password is incorrect" });
+    return;
+  }
+  const passwordHash = await hashPassword(newPassword);
+  const [updated] = await db.update(usersTable)
+    .set({ passwordHash, forcePasswordReset: false })
+    .where(eq(usersTable.id, userId))
+    .returning();
+  if (!updated) {
+    res.status(500).json({ error: "Failed to update password" });
+    return;
+  }
+  res.json({ success: true, user: formatUser(updated) });
+});
+
+// Admin: reset any user's password
+router.post("/auth/admin-reset-password", requireAuth, async (req, res) => {
+  const caller = req.user!;
+  if (caller.role !== "super_admin") {
+    res.status(403).json({ error: "Only super admins can reset passwords" });
+    return;
+  }
+  const { userId, newPassword } = req.body as { userId: number; newPassword: string };
+  if (!userId || !newPassword) {
+    res.status(400).json({ error: "userId and newPassword required" });
+    return;
+  }
+  if (newPassword.length < 8) {
+    res.status(400).json({ error: "Password must be at least 8 characters" });
+    return;
+  }
+  const passwordHash = await hashPassword(newPassword);
+  const [updated] = await db.update(usersTable)
+    .set({ passwordHash, forcePasswordReset: true })
+    .where(eq(usersTable.id, userId))
+    .returning();
+  if (!updated) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+  res.json({ success: true });
 });
 
 export default router;

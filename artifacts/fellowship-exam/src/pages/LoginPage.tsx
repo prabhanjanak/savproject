@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Eye, EyeOff } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Loader2, Eye, EyeOff, HelpCircle, PhoneCall } from "lucide-react";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -15,6 +16,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,11 +35,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-3">
-          <img
-            src={logoUrl}
-            alt="Sankara Eye Foundation"
-            className="h-20 w-auto mx-auto rounded-xl shadow-lg object-contain bg-white p-2"
-          />
+          <img src={logoUrl} alt="Sankara Eye Foundation" className="h-20 w-auto mx-auto rounded-xl shadow-lg object-contain bg-white p-2" />
           <div>
             <h1 className="text-2xl font-bold text-white">Sankara Academy of Vision</h1>
             <p className="text-sm text-blue-200 mt-1">Fellowship Exam Management System</p>
@@ -81,11 +79,7 @@ export default function LoginPage() {
                     autoComplete="current-password"
                     className="pr-10"
                   />
-                  <button
-                    type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
+                  <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowPassword(!showPassword)}>
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
@@ -93,6 +87,9 @@ export default function LoginPage() {
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Signing in...</> : "Sign In"}
               </Button>
+              <button type="button" className="w-full text-xs text-muted-foreground hover:text-foreground flex items-center justify-center gap-1.5 pt-1" onClick={() => setForgotOpen(true)}>
+                <HelpCircle className="h-3.5 w-3.5" /> Forgot password?
+              </button>
             </form>
           </CardContent>
         </Card>
@@ -101,6 +98,27 @@ export default function LoginPage() {
           Sankara Eye Foundation — Sri Kanchi Kamakoti Medical Trust
         </p>
       </div>
+
+      {/* Forgot Password Dialog */}
+      <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <PhoneCall className="h-4 w-4 text-primary" /> Forgot Password?
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 text-sm text-muted-foreground">
+            <p>Password resets can only be done by your system administrator.</p>
+            <div className="rounded-lg bg-orange-50 border border-orange-200 p-3 space-y-1 text-orange-900">
+              <p className="font-semibold text-sm">Contact your Administrator</p>
+              <p className="text-xs">Email: <a href="mailto:admin@sankaraeye.com" className="underline">admin@sankaraeye.com</a></p>
+              <p className="text-xs">Please provide your registered email address to receive a temporary password.</p>
+            </div>
+            <p className="text-xs">New users: your initial password is <code className="bg-muted px-1 rounded font-mono">Welcome@123</code></p>
+          </div>
+          <Button className="w-full mt-2" onClick={() => setForgotOpen(false)}>Close</Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

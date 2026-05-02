@@ -4,33 +4,23 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Users, BookOpen, Award, ClipboardList, BarChart3, Building2 } from "lucide-react";
+import { Users, BookOpen, Award, ClipboardList, Clock, Building2 } from "lucide-react";
 
 interface DashboardStats {
-  totalCandidates: number;
-  pendingCandidates: number;
-  totalExams: number;
-  totalAllocations: number;
-  totalPrograms: number;
-  totalUnits: number;
-  recentActivity: Array<{ message: string; time: string }>;
+  candidates: number;
+  programs: number;
+  units: number;
+  activeExams: number;
+  allocated: number;
+  pendingReview: number;
 }
 
 function StatCard({
-  title,
-  value,
-  icon: Icon,
-  color,
-  href,
+  title, value, icon: Icon, color, href,
 }: {
-  title: string;
-  value: number | string;
-  icon: React.ElementType;
-  color: string;
-  href?: string;
+  title: string; value: number | string; icon: React.ElementType; color: string; href?: string;
 }) {
   const [, navigate] = useLocation();
-
   return (
     <Card
       onClick={() => href && navigate(href)}
@@ -49,50 +39,37 @@ function StatCard({
   );
 }
 
+const statusColors: Record<string, string> = {
+  pending: "bg-yellow-100 text-yellow-800",
+  approved: "bg-green-100 text-green-800",
+  rejected: "bg-red-100 text-red-800",
+  interview_completed: "bg-blue-100 text-blue-800",
+  waitlisted: "bg-purple-100 text-purple-800",
+  allocated: "bg-emerald-100 text-emerald-800",
+};
+
 export default function DashboardPage() {
   const { user } = useAuth();
+  const role = user?.role ?? "";
 
   const { data: stats } = useQuery<DashboardStats>({
     queryKey: ["dashboard"],
-    queryFn: async () => {
-      const s = await api.get<{
-        candidates: number; programs: number; allocated: number; waitlisted: number;
-        totalSeats: number; attemptsCompleted: number;
-      }>("/dashboard/summary");
-      return {
-        totalCandidates: s.candidates,
-        pendingCandidates: s.waitlisted,
-        totalExams: s.attemptsCompleted,
-        totalAllocations: s.allocated,
-        totalPrograms: s.programs,
-        totalUnits: s.totalSeats,
-        recentActivity: [],
-      };
-    },
+    queryFn: () => api.get<DashboardStats>("/dashboard/summary"),
     retry: false,
   });
 
   const { data: candidates } = useQuery({
     queryKey: ["candidates"],
     queryFn: () => api.get<{ id: number; fullName: string; status: string; candidateCode: string }[]>("/candidates"),
-    enabled: user?.role !== "student",
+    enabled: !["student"].includes(role),
     retry: false,
   });
 
-  const statusColors: Record<string, string> = {
-    pending: "bg-yellow-100 text-yellow-800",
-    approved: "bg-green-100 text-green-800",
-    rejected: "bg-red-100 text-red-800",
-    interview_completed: "bg-blue-100 text-blue-800",
-    waitlisted: "bg-purple-100 text-purple-800",
-    allocated: "bg-emerald-100 text-emerald-800",
-  };
-
-  if (user?.role === "student") {
+  if (role === "student") {
     return (
       <div className="p-6 space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">Welcome, {user.fullName}</h1>
+          <h1 className="text-2xl font-bold">Welcome, {user?.fullName}</h1>
           <p className="text-muted-foreground mt-1">Fellowship Candidate Portal</p>
         </div>
         <div className="grid gap-4 md:grid-cols-3">
@@ -101,9 +78,7 @@ export default function DashboardPage() {
           <StatCard title="Allocation Status" value="Pending" icon={Award} color="bg-emerald-600" />
         </div>
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Getting Started</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle className="text-base">Getting Started</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm text-muted-foreground">
             <p>1. Complete your candidate profile under <strong>My Profile</strong></p>
             <p>2. Take assigned entrance exams under <strong>Exams</strong></p>
@@ -114,63 +89,33 @@ export default function DashboardPage() {
     );
   }
 
-  const role = user?.role ?? "";
-  const canSeeUnits      = ["super_admin","program_admin","unit_coordinator"].includes(role);
   const canSeeCandidates = ["super_admin","program_admin","central_exam_coordinator","unit_coordinator"].includes(role);
   const canSeeExams      = ["super_admin","program_admin","central_exam_coordinator"].includes(role);
   const canSeeAllocations= ["super_admin","program_admin"].includes(role);
   const canSeePrograms   = ["super_admin","program_admin"].includes(role);
 
+  const gridCards = [
+    { title: "Total Candidates", value: stats?.candidates ?? "—", icon: Users, color: "bg-orange-500", href: canSeeCandidates ? "/candidates" : undefined },
+    { title: "Active Exams", value: stats?.activeExams ?? "—", icon: BookOpen, color: "bg-blue-600", href: canSeeExams ? "/exams" : undefined },
+    { title: "Programs", value: stats?.programs ?? "—", icon: ClipboardList, color: "bg-purple-600", href: canSeePrograms ? "/programs" : undefined },
+    { title: "Allocations", value: stats?.allocated ?? "—", icon: Award, color: "bg-emerald-600", href: canSeeAllocations ? "/allocations" : undefined },
+    { title: "Units", value: stats?.units ?? "—", icon: Building2, color: "bg-indigo-600", href: undefined },
+    { title: "Pending Review", value: stats?.pendingReview ?? "—", icon: Clock, color: "bg-amber-600", href: canSeeCandidates ? "/candidates" : undefined },
+  ];
+
   return (
     <div className="p-6 space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Dashboard</h1>
-        <p className="text-muted-foreground mt-1">Fellowship Exam Management Overview</p>
+        <p className="text-muted-foreground mt-1">
+          {role === "unit_coordinator" ? `Unit Overview — ${user?.fullName}` : "Fellowship Exam Management Overview"}
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard
-          title="Total Candidates"
-          value={stats?.totalCandidates ?? "—"}
-          icon={Users}
-          color="bg-orange-500"
-          href={canSeeCandidates ? "/candidates" : undefined}
-        />
-        <StatCard
-          title="Active Exams"
-          value={stats?.totalExams ?? "—"}
-          icon={BookOpen}
-          color="bg-blue-600"
-          href={canSeeExams ? "/exams" : undefined}
-        />
-        <StatCard
-          title="Programs"
-          value={stats?.totalPrograms ?? "—"}
-          icon={ClipboardList}
-          color="bg-purple-600"
-          href={canSeePrograms ? "/programs" : undefined}
-        />
-        <StatCard
-          title="Allocations"
-          value={stats?.totalAllocations ?? "—"}
-          icon={Award}
-          color="bg-emerald-600"
-          href={canSeeAllocations ? "/allocations" : undefined}
-        />
-        <StatCard
-          title="Units"
-          value={stats?.totalUnits ?? "—"}
-          icon={Building2}
-          color="bg-indigo-600"
-          href={canSeeUnits ? "/units" : undefined}
-        />
-        <StatCard
-          title="Pending Review"
-          value={stats?.pendingCandidates ?? "—"}
-          icon={BarChart3}
-          color="bg-amber-600"
-          href={canSeeCandidates ? "/candidates" : undefined}
-        />
+        {gridCards.map((c) => (
+          <StatCard key={c.title} title={c.title} value={c.value} icon={c.icon} color={c.color} href={c.href} />
+        ))}
       </div>
 
       {candidates && candidates.length > 0 && (
