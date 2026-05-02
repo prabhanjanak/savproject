@@ -50,7 +50,8 @@ function AppRouter() {
   return (
     <div className="flex min-h-screen bg-background">
       <AppSidebar />
-      <main className="flex-1 overflow-y-auto">
+      {/* pt-14 on mobile offsets the fixed top bar; desktop needs none */}
+      <main className="flex-1 overflow-y-auto pt-14 md:pt-0">
         <PageTransition>
           <Switch>
             <Route path="/" component={DashboardPage} />

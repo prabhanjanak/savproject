@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import logoUrl from "@assets/seh_sav_logo_1777703794142.jpg";
 import { useAuth } from "@/contexts/AuthContext";
@@ -20,6 +21,8 @@ import {
   Moon,
   Sun,
   UserCircle,
+  Menu,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -53,7 +56,7 @@ const roleLabel: Record<string, string> = {
   student:                  "Candidate",
 };
 
-export default function AppSidebar() {
+function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [location] = useLocation();
@@ -63,7 +66,7 @@ export default function AppSidebar() {
   const filtered = navItems.filter((item) => item.roles.includes(user.role));
 
   return (
-    <aside className="flex flex-col w-64 min-h-screen bg-sidebar border-r border-sidebar-border">
+    <div className="flex flex-col h-full">
       {/* Logo */}
       <div className="p-4 border-b border-sidebar-border">
         <div className="flex items-center gap-3">
@@ -80,7 +83,7 @@ export default function AppSidebar() {
         {filtered.map((item) => {
           const isActive = item.href === "/" ? location === "/" : location.startsWith(item.href);
           return (
-            <Link key={item.href} href={item.href}>
+            <Link key={item.href} href={item.href} onClick={onNavigate}>
               <div className={cn(
                 "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer group",
                 isActive
@@ -98,15 +101,13 @@ export default function AppSidebar() {
 
       {/* Bottom */}
       <div className="p-3 border-t border-sidebar-border space-y-1">
-        {/* User info */}
         <div className="px-3 py-2">
           <p className="text-xs font-semibold text-sidebar-foreground truncate">{user.fullName}</p>
           <p className="text-[10px] text-sidebar-primary truncate">{roleLabel[user.role] ?? user.role}</p>
           <p className="text-[10px] text-sidebar-foreground/50 truncate">{user.email}</p>
         </div>
 
-        {/* My Profile */}
-        <Link href="/profile">
+        <Link href="/profile" onClick={onNavigate}>
           <div className={cn(
             "flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer",
             location === "/profile"
@@ -118,7 +119,6 @@ export default function AppSidebar() {
           </div>
         </Link>
 
-        {/* Dark/Light toggle */}
         <Button
           variant="ghost"
           size="sm"
@@ -132,7 +132,6 @@ export default function AppSidebar() {
           )}
         </Button>
 
-        {/* Sign out */}
         <Button
           variant="ghost"
           size="sm"
@@ -142,6 +141,86 @@ export default function AppSidebar() {
           <LogOut className="h-4 w-4" /> Sign Out
         </Button>
       </div>
-    </aside>
+    </div>
+  );
+}
+
+export default function AppSidebar() {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [location] = useLocation();
+
+  // Close drawer whenever the route changes
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location]);
+
+  // Prevent body scroll while drawer is open
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [mobileOpen]);
+
+  return (
+    <>
+      {/* ── Desktop sidebar (md and above) ──────────────────────────────── */}
+      <aside className="hidden md:flex flex-col w-64 min-h-screen bg-sidebar border-r border-sidebar-border flex-shrink-0">
+        <SidebarContent />
+      </aside>
+
+      {/* ── Mobile top bar (visible below md) ───────────────────────────── */}
+      <div className="md:hidden fixed top-0 left-0 right-0 z-40 flex items-center gap-3 px-4 h-14 bg-sidebar border-b border-sidebar-border shadow-sm">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-9 w-9 p-0 text-sidebar-foreground hover:bg-sidebar-accent flex-shrink-0"
+          onClick={() => setMobileOpen(true)}
+          aria-label="Open menu"
+        >
+          <Menu className="h-5 w-5" />
+        </Button>
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <img
+            src={logoUrl}
+            alt="SAV"
+            className="h-7 w-7 rounded object-contain bg-white p-0.5 flex-shrink-0"
+          />
+          <span className="text-sm font-bold text-sidebar-foreground truncate">
+            Sankara Academy of Vision
+          </span>
+        </div>
+      </div>
+
+      {/* ── Overlay backdrop ─────────────────────────────────────────────── */}
+      <div
+        className={cn(
+          "md:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity duration-300",
+          mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+        )}
+        onClick={() => setMobileOpen(false)}
+      />
+
+      {/* ── Slide-in drawer ──────────────────────────────────────────────── */}
+      <aside
+        className={cn(
+          "md:hidden fixed top-0 left-0 z-50 h-full w-72 bg-sidebar border-r border-sidebar-border shadow-2xl",
+          "transition-transform duration-300 ease-in-out",
+          mobileOpen ? "translate-x-0" : "-translate-x-full"
+        )}
+      >
+        {/* Close button inside drawer */}
+        <div className="absolute top-3 right-3 z-10">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 w-8 p-0 text-sidebar-foreground/70 hover:bg-sidebar-accent"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close menu"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+        <SidebarContent onNavigate={() => setMobileOpen(false)} />
+      </aside>
+    </>
   );
 }
