@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, KeyRound, Eye, EyeOff, CheckCircle2 } from "lucide-react";
-import ParticleCanvas from "@/components/ParticleCanvas";
+import VantaBackground from "@/components/VantaBackground";
 
 export default function ForcePasswordResetPage() {
   const { user, refreshUser, logout } = useAuth();
@@ -41,9 +41,9 @@ export default function ForcePasswordResetPage() {
 
   if (done) {
     return (
-      <div className="min-h-screen relative flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4 overflow-hidden">
-        <ParticleCanvas count={50} color="34, 197, 94" connectionColor="34, 197, 94" maxDistance={120} />
-        <Card className="relative z-10 w-full max-w-md border-0 shadow-2xl backdrop-blur-sm bg-card/95">
+      <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
+        <VantaBackground color={0x0b1f3a} shininess={60} waveHeight={18} waveSpeed={0.8} zoom={0.9} />
+        <Card className="relative z-10 w-full max-w-md border-0 shadow-2xl backdrop-blur-sm bg-card/90">
           <CardContent className="flex flex-col items-center py-12 text-center gap-4">
             <div className="h-16 w-16 rounded-full bg-green-100 flex items-center justify-center">
               <CheckCircle2 className="h-9 w-9 text-green-600" />
@@ -58,8 +58,8 @@ export default function ForcePasswordResetPage() {
   }
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4 overflow-hidden">
-      <ParticleCanvas count={70} color="255, 122, 0" connectionColor="255, 159, 67" maxDistance={130} />
+    <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
+      <VantaBackground color={0x0b1f3a} shininess={60} waveHeight={18} waveSpeed={0.8} zoom={0.9} />
 
       <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="text-center space-y-3">
@@ -70,7 +70,7 @@ export default function ForcePasswordResetPage() {
           </div>
         </div>
 
-        <Card className="border-0 shadow-2xl backdrop-blur-sm bg-card/95">
+        <Card className="border-0 shadow-2xl backdrop-blur-sm bg-card/90">
           <CardHeader className="pb-2 text-center">
             <div className="flex justify-center mb-2">
               <div className="h-12 w-12 rounded-full bg-orange-100 flex items-center justify-center">
@@ -93,14 +93,7 @@ export default function ForcePasswordResetPage() {
               <div className="space-y-1.5">
                 <Label>Current Password</Label>
                 <div className="relative">
-                  <Input
-                    type={showCurrent ? "text" : "password"}
-                    placeholder="Welcome@123"
-                    value={current}
-                    onChange={(e) => setCurrent(e.target.value)}
-                    required
-                    className="pr-10"
-                  />
+                  <Input type={showCurrent ? "text" : "password"} placeholder="Welcome@123" value={current} onChange={(e) => setCurrent(e.target.value)} required className="pr-10" />
                   <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowCurrent(!showCurrent)}>
                     {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -109,14 +102,7 @@ export default function ForcePasswordResetPage() {
               <div className="space-y-1.5">
                 <Label>New Password</Label>
                 <div className="relative">
-                  <Input
-                    type={showNew ? "text" : "password"}
-                    placeholder="Min 8 characters"
-                    value={newPw}
-                    onChange={(e) => setNewPw(e.target.value)}
-                    required
-                    className="pr-10"
-                  />
+                  <Input type={showNew ? "text" : "password"} placeholder="Min 8 characters" value={newPw} onChange={(e) => setNewPw(e.target.value)} required className="pr-10" />
                   <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowNew(!showNew)}>
                     {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -131,13 +117,7 @@ export default function ForcePasswordResetPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>Confirm New Password</Label>
-                <Input
-                  type="password"
-                  placeholder="Repeat new password"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  required
-                />
+                <Input type="password" placeholder="Repeat new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
               </div>
               <Button type="submit" className="w-full" disabled={loading || !current || !newPw || !confirm}>
                 {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Changing…</> : "Set New Password"}

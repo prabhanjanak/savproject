@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams } from "wouter";
 import logoUrl from "@assets/seh_sav_logo_1777703794142.jpg";
-import ParticleBackground from "@/components/ParticleBackground";
+import VantaBackground from "@/components/VantaBackground";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -238,7 +238,7 @@ export default function ApplyPage() {
 
   return (
     <div className="min-h-screen relative overflow-hidden bg-gradient-to-br from-[#0b1f3a] to-[#1a3a6b]">
-      <ParticleBackground count={65} color="255, 122, 0" connectionColor="255, 159, 67" maxDistance={135} />
+      <VantaBackground color={0x0b1f3a} shininess={60} waveHeight={18} waveSpeed={0.8} zoom={0.9} />
       <div className="relative z-10 max-w-3xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">

@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loader2, Eye, EyeOff, HelpCircle, PhoneCall } from "lucide-react";
-import ParticleCanvas from "@/components/ParticleCanvas";
+import VantaBackground from "@/components/VantaBackground";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -33,9 +33,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a]">
-      {/* Particles */}
-      <ParticleCanvas count={70} color="255, 122, 0" connectionColor="255, 159, 67" maxDistance={130} />
+    <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden">
+      <VantaBackground color={0x0b1f3a} shininess={60} waveHeight={18} waveSpeed={0.8} zoom={0.9} />
 
       <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="text-center space-y-3">
@@ -46,7 +45,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <Card className="border-0 shadow-2xl backdrop-blur-sm bg-card/95">
+        <Card className="border-0 shadow-2xl backdrop-blur-sm bg-card/90">
           <CardHeader className="pb-4">
             <h2 className="text-lg font-semibold text-center text-foreground">Sign In</h2>
             <p className="text-xs text-center text-muted-foreground">Only @sankaraeye.com accounts are permitted</p>
@@ -60,29 +59,12 @@ export default function LoginPage() {
               )}
               <div className="space-y-1.5">
                 <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="you@sankaraeye.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  autoComplete="email"
-                />
+                <Input id="email" type="email" placeholder="you@sankaraeye.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="password">Password</Label>
                 <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    autoComplete="current-password"
-                    className="pr-10"
-                  />
+                  <Input id="password" type={showPassword ? "text" : "password"} placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" className="pr-10" />
                   <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" onClick={() => setShowPassword(!showPassword)}>
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -103,7 +85,6 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {/* Forgot Password Dialog */}
       <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
