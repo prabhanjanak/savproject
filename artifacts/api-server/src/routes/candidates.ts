@@ -259,4 +259,21 @@ router.post("/candidates/:candidateId/assign-unit", requireAuth, requireRole("su
   });
 });
 
+// DELETE single candidate
+router.delete("/candidates/:id", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+  const id = Number(req.params.id);
+  if (!id) { res.status(400).json({ error: "Invalid id" }); return; }
+  await db.delete(candidatesTable).where(eq(candidatesTable.id, id));
+  res.json({ success: true });
+});
+
+// DELETE bulk candidates
+router.delete("/candidates", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+  const { ids } = req.body as { ids: number[] };
+  if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids array required" }); return; }
+  const { inArray } = await import("drizzle-orm");
+  await db.delete(candidatesTable).where(inArray(candidatesTable.id, ids));
+  res.json({ success: true, deleted: ids.length });
+});
+
 export default router;

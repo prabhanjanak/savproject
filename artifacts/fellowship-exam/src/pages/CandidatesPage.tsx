@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, UserPlus, Eye, FolderOpen, ExternalLink, Upload, Filter, ClipboardEdit } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Search, UserPlus, Eye, FolderOpen, ExternalLink, Upload, Filter, ClipboardEdit, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface CandidateDocument {
@@ -65,13 +67,6 @@ function ScoreDialog({ candidate, open, onClose }: { candidate: Candidate | null
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
-  const handleSave = () => {
-    saveMutation.mutate({
-      mcqScore: mcq !== "" ? Number(mcq) : null,
-      psychometricScore: psycho !== "" ? Number(psycho) : null,
-    });
-  };
-
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-sm">
@@ -84,19 +79,11 @@ function ScoreDialog({ candidate, open, onClose }: { candidate: Candidate | null
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label>MCQ Score <span className="text-muted-foreground text-xs">(0–100)</span></Label>
-            <Input
-              type="number" min={0} max={100} step={0.01}
-              value={mcq} onChange={(e) => setMcq(e.target.value)}
-              placeholder="e.g. 72.5"
-            />
+            <Input type="number" min={0} max={100} step={0.01} value={mcq} onChange={(e) => setMcq(e.target.value)} placeholder="e.g. 72.5" />
           </div>
           <div className="space-y-1.5">
             <Label>Psychometric Score <span className="text-muted-foreground text-xs">(0–100)</span></Label>
-            <Input
-              type="number" min={0} max={100} step={0.01}
-              value={psycho} onChange={(e) => setPsycho(e.target.value)}
-              placeholder="e.g. 65"
-            />
+            <Input type="number" min={0} max={100} step={0.01} value={psycho} onChange={(e) => setPsycho(e.target.value)} placeholder="e.g. 65" />
           </div>
           <p className="text-xs text-muted-foreground bg-blue-50 border border-blue-200 rounded p-2">
             Interview scores are submitted separately by the panel doctors.
@@ -104,7 +91,10 @@ function ScoreDialog({ candidate, open, onClose }: { candidate: Candidate | null
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={saveMutation.isPending} onClick={handleSave}>
+          <Button disabled={saveMutation.isPending} onClick={() => saveMutation.mutate({
+            mcqScore: mcq !== "" ? Number(mcq) : null,
+            psychometricScore: psycho !== "" ? Number(psycho) : null,
+          })}>
             {saveMutation.isPending ? "Saving…" : "Save Marks"}
           </Button>
         </DialogFooter>
@@ -125,6 +115,8 @@ export default function CandidatesPage() {
   const [docsCandidate, setDocsCandidate] = useState<Candidate | null>(null);
   const [scoreCandidate, setScoreCandidate] = useState<Candidate | null>(null);
   const [importLoading, setImportLoading] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [deleteConfirm, setDeleteConfirm] = useState<{ ids: number[]; label: string } | null>(null);
 
   const [form, setForm] = useState({
     fullName: "", email: "", phone: "", gender: "", qualification: "", collegeName: "", address: "",
@@ -153,6 +145,26 @@ export default function CandidatesPage() {
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (ids: number[]) =>
+      ids.length === 1
+        ? api.delete(`/candidates/${ids[0]}`)
+        : api.delete(`/candidates`),
+    mutationKey: ["delete-candidates"],
+    onMutate: async (ids) => {
+      if (ids.length > 1) {
+        return api.delete("/candidates");
+      }
+    },
+    onSuccess: (_data, ids) => {
+      toast({ title: `${ids.length === 1 ? "Candidate" : `${ids.length} candidates`} deleted` });
+      qc.invalidateQueries({ queryKey: ["candidates"] });
+      setSelected(new Set());
+      setDeleteConfirm(null);
+    },
+    onError: (e: Error) => toast({ title: "Delete failed", description: e.message, variant: "destructive" }),
+  });
+
   const handleImportExcel = async () => {
     setImportLoading(true);
     try {
@@ -179,6 +191,57 @@ export default function CandidatesPage() {
   const isCEC = user?.role === "central_exam_coordinator";
   const canEnterScores = canManage || isCEC;
 
+  const allFilteredIds = filtered.map((c) => c.id);
+  const allSelected = allFilteredIds.length > 0 && allFilteredIds.every((id) => selected.has(id));
+  const someSelected = allFilteredIds.some((id) => selected.has(id));
+  const selectedCount = allFilteredIds.filter((id) => selected.has(id)).length;
+
+  const toggleAll = () => {
+    if (allSelected) {
+      const next = new Set(selected);
+      allFilteredIds.forEach((id) => next.delete(id));
+      setSelected(next);
+    } else {
+      const next = new Set(selected);
+      allFilteredIds.forEach((id) => next.add(id));
+      setSelected(next);
+    }
+  };
+
+  const toggleOne = (id: number) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setSelected(next);
+  };
+
+  const confirmDelete = (ids: number[]) => {
+    const names = candidates.filter((c) => ids.includes(c.id)).map((c) => c.fullName);
+    setDeleteConfirm({
+      ids,
+      label: ids.length === 1 ? names[0]! : `${ids.length} candidates`,
+    });
+  };
+
+  const executeDelete = () => {
+    if (!deleteConfirm) return;
+    const { ids } = deleteConfirm;
+    if (ids.length === 1) {
+      api.delete<unknown>(`/candidates/${ids[0]}`).then(() => {
+        toast({ title: "Candidate deleted" });
+        qc.invalidateQueries({ queryKey: ["candidates"] });
+        setSelected(new Set());
+        setDeleteConfirm(null);
+      }).catch((e: Error) => toast({ title: "Delete failed", description: e.message, variant: "destructive" }));
+    } else {
+      api.delete_body<unknown>("/candidates", { ids }).then(() => {
+        toast({ title: `${ids.length} candidates deleted` });
+        qc.invalidateQueries({ queryKey: ["candidates"] });
+        setSelected(new Set());
+        setDeleteConfirm(null);
+      }).catch((e: Error) => toast({ title: "Delete failed", description: e.message, variant: "destructive" }));
+    }
+  };
+
   return (
     <div className="p-6 space-y-5">
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -186,7 +249,12 @@ export default function CandidatesPage() {
           <h1 className="text-2xl font-bold">Candidates</h1>
           <p className="text-muted-foreground text-sm mt-0.5">{filtered.length} of {candidates.length} candidates</p>
         </div>
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex gap-2 flex-wrap items-center">
+          {canManage && selectedCount > 0 && (
+            <Button variant="destructive" className="gap-2" onClick={() => confirmDelete(allFilteredIds.filter((id) => selected.has(id)))}>
+              <Trash2 className="h-4 w-4" /> Delete {selectedCount} selected
+            </Button>
+          )}
           {isSuperAdmin && (
             <Button variant="outline" className="gap-2" onClick={handleImportExcel} disabled={importLoading}>
               <Upload className="h-4 w-4" />{importLoading ? "Importing…" : "Import from Excel"}
@@ -237,6 +305,16 @@ export default function CandidatesPage() {
               <table className="w-full text-sm">
                 <thead className="border-b bg-muted/40">
                   <tr>
+                    {canManage && (
+                      <th className="px-4 py-3 w-10">
+                        <Checkbox
+                          checked={allSelected}
+                          data-state={someSelected && !allSelected ? "indeterminate" : allSelected ? "checked" : "unchecked"}
+                          onCheckedChange={toggleAll}
+                          aria-label="Select all"
+                        />
+                      </th>
+                    )}
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Code</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Email / Phone</th>
@@ -249,7 +327,16 @@ export default function CandidatesPage() {
                 </thead>
                 <tbody>
                   {filtered.map((c) => (
-                    <tr key={c.id} className="border-b last:border-0 hover:bg-muted/20">
+                    <tr key={c.id} className={`border-b last:border-0 hover:bg-muted/20 transition-colors ${selected.has(c.id) ? "bg-orange-50 dark:bg-orange-950/20" : ""}`}>
+                      {canManage && (
+                        <td className="px-4 py-3">
+                          <Checkbox
+                            checked={selected.has(c.id)}
+                            onCheckedChange={() => toggleOne(c.id)}
+                            aria-label={`Select ${c.fullName}`}
+                          />
+                        </td>
+                      )}
                       <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{c.candidateCode}</td>
                       <td className="px-4 py-3 font-medium max-w-36 truncate">{c.fullName}</td>
                       <td className="px-4 py-3">
@@ -269,16 +356,14 @@ export default function CandidatesPage() {
                         <td className="px-3 py-3 text-center">
                           {c.mcqScore != null
                             ? <span className="font-semibold text-primary">{c.mcqScore}</span>
-                            : <span className="text-muted-foreground text-xs">—</span>
-                          }
+                            : <span className="text-muted-foreground text-xs">—</span>}
                         </td>
                       )}
                       {canEnterScores && (
                         <td className="px-3 py-3 text-center">
                           {c.psychometricScore != null
                             ? <span className="font-semibold text-primary">{c.psychometricScore}</span>
-                            : <span className="text-muted-foreground text-xs">—</span>
-                          }
+                            : <span className="text-muted-foreground text-xs">—</span>}
                         </td>
                       )}
                       <td className="px-4 py-3">
@@ -312,6 +397,11 @@ export default function CandidatesPage() {
                           <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setViewCandidate(c)}>
                             <Eye className="h-3.5 w-3.5" />
                           </Button>
+                          {canManage && (
+                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => confirmDelete([c.id])}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -427,6 +517,24 @@ export default function CandidatesPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Delete Confirmation */}
+      <AlertDialog open={!!deleteConfirm} onOpenChange={(o) => { if (!o) setDeleteConfirm(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deleteConfirm?.ids.length === 1 ? "Candidate" : "Candidates"}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete <strong>{deleteConfirm?.label}</strong>. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={executeDelete}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
