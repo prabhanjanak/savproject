@@ -34,18 +34,17 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
 
-// Serve the fellowship-exam SPA at root.
-// API routes mounted above at /api take priority; everything else gets the SPA.
+// Serve the fellowship-exam SPA under /admin.
+// API routes mounted above at /api take priority.
 const examDist = path.join(
   fileURLToPath(new URL(".", import.meta.url)),
   "../../fellowship-exam/dist/public",
 );
 if (fs.existsSync(examDist)) {
   // Static assets (JS/CSS/images/fonts)
-  app.use(express.static(examDist, { index: false }));
-  // SPA fallback — any non-API path that has no matching static file serves index.html
-  app.use((req, res, next) => {
-    if (req.path.startsWith("/api")) return next();
+  app.use("/admin", express.static(examDist, { index: false }));
+  // SPA fallback — every /admin/* path that isn't a static file gets index.html
+  app.use("/admin", (_req, res) => {
     res.sendFile(path.join(examDist, "index.html"));
   });
 }

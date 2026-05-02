@@ -267,8 +267,8 @@ router.delete("/candidates/:id", requireAuth, requireRole("super_admin", "progra
   res.json({ success: true });
 });
 
-// DELETE bulk candidates
-router.delete("/candidates", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+// POST bulk-delete candidates
+router.post("/candidates/bulk-delete", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
   const { ids } = req.body as { ids: number[] };
   if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids array required" }); return; }
   const { inArray } = await import("drizzle-orm");

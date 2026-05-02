@@ -233,7 +233,7 @@ export default function CandidatesPage() {
         setDeleteConfirm(null);
       }).catch((e: Error) => toast({ title: "Delete failed", description: e.message, variant: "destructive" }));
     } else {
-      api.delete_body<unknown>("/candidates", { ids }).then(() => {
+      api.post<unknown>("/candidates/bulk-delete", { ids }).then(() => {
         toast({ title: `${ids.length} candidates deleted` });
         qc.invalidateQueries({ queryKey: ["candidates"] });
         setSelected(new Set());

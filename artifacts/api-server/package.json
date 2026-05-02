@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "BASE_PATH=/ pnpm --filter @workspace/fellowship-exam run build && export NODE_ENV=development && pnpm run build && pnpm run start",
+    "dev": "BASE_PATH=/admin pnpm --filter @workspace/fellowship-exam run build && export NODE_ENV=development && pnpm run build && pnpm run start",
     "build": "node ./build.mjs",
-    "build:all": "BASE_PATH=/ pnpm --filter @workspace/fellowship-exam run build && node ./build.mjs",
+    "build:all": "BASE_PATH=/admin pnpm --filter @workspace/fellowship-exam run build && node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
     "start:prod": "NODE_ENV=production node --enable-source-maps ./dist/index.mjs",
     "prod": "pnpm run build:all && pnpm run start:prod",
