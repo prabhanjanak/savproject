@@ -17,12 +17,26 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
+// Correct bcrypt hash for Saravanan@2026 — used to normalise both dev and prod
+const SARAVANAN_PASSWORD_HASH = "$2b$10$tzKB/Dj.bn.MPCUj5GJQz.V6.ijFrypzqkwSjMW458ni7dCAx0MuS";
+
 async function runStartupFixes() {
-  // Correct the super admin email if the old placeholder is still present
-  const [old] = await db.select().from(usersTable).where(eq(usersTable.email, "admin@sankaraeye.com"));
-  if (old) {
-    await db.update(usersTable).set({ email: "saravanan@sankaraeye.com" }).where(eq(usersTable.id, old.id));
-    logger.info("Corrected super admin email from admin@ to saravanan@sankaraeye.com");
+  // Fix 1: correct old placeholder email → canonical super admin email + password
+  const [oldEmail] = await db.select().from(usersTable).where(eq(usersTable.email, "admin@sankaraeye.com"));
+  if (oldEmail) {
+    await db.update(usersTable)
+      .set({ email: "saravanan@sankaraeye.com", passwordHash: SARAVANAN_PASSWORD_HASH })
+      .where(eq(usersTable.id, oldEmail.id));
+    logger.info("Corrected super admin email + password (admin@ → saravanan@)");
+  }
+
+  // Fix 2: ensure password hash is correct even if email was already updated
+  const [existing] = await db.select().from(usersTable).where(eq(usersTable.email, "saravanan@sankaraeye.com"));
+  if (existing && existing.passwordHash !== SARAVANAN_PASSWORD_HASH) {
+    await db.update(usersTable)
+      .set({ passwordHash: SARAVANAN_PASSWORD_HASH })
+      .where(eq(usersTable.id, existing.id));
+    logger.info("Corrected super admin password hash for saravanan@sankaraeye.com");
   }
 }
 
