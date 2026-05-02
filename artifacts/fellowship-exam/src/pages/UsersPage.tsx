@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Search, UserPlus, Building2, Edit2, Trash2, KeyRound, BadgeCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { RoleAvatar } from "@/components/RoleAvatar";
 
 interface User {
   id: number; email: string; salutation: string | null; fullName: string;
@@ -23,20 +24,6 @@ interface User {
 interface Unit { id: number; name: string; city: string; }
 
 const SALUTATIONS = ["Dr.", "Mr.", "Ms.", "Mrs.", "Prof."];
-
-const MALE_SEEDS = ["Aiden", "Felix", "Jasper", "Liam", "Noah", "Oliver", "Lucas", "Mason"];
-const FEMALE_SEEDS = ["Sophia", "Emma", "Olivia", "Ava", "Grace", "Lily", "Mia", "Zoe"];
-const OTHER_SEEDS = ["Alex", "Robin", "Jordan", "Taylor", "Morgan", "Casey", "Drew", "Skyler"];
-
-function randomSeed(gender: string): string {
-  const pool = gender === "male" ? MALE_SEEDS : gender === "female" ? FEMALE_SEEDS : OTHER_SEEDS;
-  return pool[Math.floor(Math.random() * pool.length)]!;
-}
-
-function avatarUrl(seed: string | null): string {
-  const s = seed ?? "default";
-  return `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(s)}&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf`;
-}
 
 const roleColors: Record<string, string> = {
   super_admin: "bg-red-100 text-red-800",
@@ -208,12 +195,7 @@ export default function UsersPage() {
                     <tr key={u.id} className="border-b last:border-0 hover:bg-muted/20">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
-                          <img
-                            src={avatarUrl(u.avatarSeed)}
-                            alt={u.fullName}
-                            className="w-8 h-8 rounded-full bg-muted shrink-0"
-                            onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                          />
+                          <RoleAvatar role={u.role} size="sm" />
                           <div>
                             <p className="font-medium">{displayName(u)}</p>
                             {u.forcePasswordReset && (
@@ -290,15 +272,12 @@ export default function UsersPage() {
             </Alert>
 
             {/* Avatar preview */}
-            {form.gender && (
+            {form.role && (
               <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
-                <img src={avatarUrl(form.avatarSeed || null)} alt="Avatar" className="w-14 h-14 rounded-full bg-muted" />
+                <RoleAvatar role={form.role} size="md" showRing />
                 <div>
-                  <p className="text-xs font-medium">Assigned Avatar</p>
-                  <p className="text-xs text-muted-foreground">{form.avatarSeed}</p>
-                  <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => setForm((f) => ({ ...f, avatarSeed: randomSeed(f.gender) }))}>
-                    Regenerate
-                  </Button>
+                  <p className="text-xs font-medium">{roleLabel[form.role] ?? form.role}</p>
+                  <p className="text-xs text-muted-foreground">Avatar auto-assigned based on role</p>
                 </div>
               </div>
             )}
@@ -339,7 +318,7 @@ export default function UsersPage() {
 
             <div className="space-y-1">
               <Label>Gender <span className="text-red-500">*</span></Label>
-              <Select value={form.gender} onValueChange={(v) => setForm((f) => ({ ...f, gender: v, avatarSeed: randomSeed(v) }))}>
+              <Select value={form.gender} onValueChange={(v) => setForm((f) => ({ ...f, gender: v }))}>
                 <SelectTrigger><SelectValue placeholder="Select gender" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="male">Male</SelectItem>
@@ -382,15 +361,10 @@ export default function UsersPage() {
             <div className="grid gap-3">
               {/* Avatar preview */}
               <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
-                <img src={avatarUrl(editUser.avatarSeed)} alt={editUser.fullName} className="w-14 h-14 rounded-full bg-muted" />
+                <RoleAvatar role={editUser.role} size="md" showRing />
                 <div>
-                  <p className="text-xs font-medium">Avatar</p>
-                  <p className="text-xs text-muted-foreground">{editUser.avatarSeed ?? "None assigned"}</p>
-                  {editUser.gender && (
-                    <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => setEditUser((u) => u ? { ...u, avatarSeed: randomSeed(u.gender ?? "other") } : u)}>
-                      Regenerate
-                    </Button>
-                  )}
+                  <p className="text-xs font-medium">{roleLabel[editUser.role] ?? editUser.role}</p>
+                  <p className="text-xs text-muted-foreground">Avatar reflects the assigned role</p>
                 </div>
               </div>
 
@@ -430,7 +404,7 @@ export default function UsersPage() {
 
               <div className="space-y-1">
                 <Label>Gender</Label>
-                <Select value={editUser.gender ?? ""} onValueChange={(v) => setEditUser((u) => u ? { ...u, gender: v, avatarSeed: randomSeed(v) } : u)}>
+                <Select value={editUser.gender ?? ""} onValueChange={(v) => setEditUser((u) => u ? { ...u, gender: v } : u)}>
                   <SelectTrigger><SelectValue placeholder="Select gender" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="male">Male</SelectItem>

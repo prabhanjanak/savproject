@@ -11,6 +11,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { KeyRound, Eye, EyeOff, CheckCircle2, Building2, BadgeCheck, Briefcase } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { RoleAvatar } from "@/components/RoleAvatar";
 
 interface CandidateProfile {
   id: number; candidateCode: string; fullName: string; email: string;
@@ -46,10 +47,6 @@ const roleColors: Record<string, string> = {
   student: "bg-gray-100 text-gray-800",
 };
 
-function avatarUrl(seed: string | null | undefined): string {
-  const s = seed ?? "default";
-  return `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(s)}&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf`;
-}
 
 function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { refreshUser } = useAuth();
@@ -171,15 +168,7 @@ export default function ProfilePage() {
             <div className="flex items-start gap-5">
               {/* Avatar */}
               <div className="shrink-0">
-                <img
-                  src={avatarUrl(user?.avatarSeed)}
-                  alt={user?.fullName ?? "Avatar"}
-                  className="w-24 h-24 rounded-2xl bg-muted border border-border shadow-sm"
-                  onError={(e) => {
-                    const el = e.target as HTMLImageElement;
-                    el.src = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user?.fullName ?? "U")}&backgroundColor=ff7a00`;
-                  }}
-                />
+                <RoleAvatar role={user?.role ?? ""} size="xl" showRing />
               </div>
 
               {/* Info */}
