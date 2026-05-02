@@ -41,9 +41,10 @@ const navItems: NavItem[] = [
   { label: "Application Forms", href: "/application-forms", icon: FormInput,        roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
   { label: "Candidates",        href: "/candidates",         icon: ClipboardList,    roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator"] },
   { label: "Exams",             href: "/exams",              icon: BookOpen,         roles: ["super_admin", "program_admin", "central_exam_coordinator", "student"] },
-  { label: "Interviews",        href: "/interviews",         icon: Stethoscope,      roles: ["super_admin", "program_admin", "doctor"] },
+  { label: "Interviews",        href: "/interviews",         icon: Stethoscope,      roles: ["super_admin", "program_admin", "central_exam_coordinator", "doctor"] },
+  { label: "Seat Matrix",       href: "/seat-matrix",        icon: BarChart3,        roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
   { label: "Rankings",          href: "/rankings",           icon: BarChart3,        roles: ["super_admin", "program_admin"] },
-  { label: "Allocations",       href: "/allocations",        icon: Award,            roles: ["super_admin", "program_admin"] },
+  { label: "Allocations",       href: "/allocations",        icon: Award,            roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
   { label: "My Results",        href: "/results",            icon: FileText,         roles: ["student"] },
 ];
 

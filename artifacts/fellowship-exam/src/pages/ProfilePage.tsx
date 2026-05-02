@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { User, KeyRound, Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import { KeyRound, Eye, EyeOff, CheckCircle2, Building2, BadgeCheck, Briefcase } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface CandidateProfile {
@@ -36,6 +36,20 @@ const roleLabel: Record<string, string> = {
   doctor: "Doctor / Interviewer",
   student: "Candidate",
 };
+
+const roleColors: Record<string, string> = {
+  super_admin: "bg-red-100 text-red-800",
+  program_admin: "bg-orange-100 text-orange-800",
+  central_exam_coordinator: "bg-blue-100 text-blue-800",
+  unit_coordinator: "bg-cyan-100 text-cyan-800",
+  doctor: "bg-purple-100 text-purple-800",
+  student: "bg-gray-100 text-gray-800",
+};
+
+function avatarUrl(seed: string | null | undefined): string {
+  const s = seed ?? "default";
+  return `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(s)}&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf`;
+}
 
 function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { refreshUser } = useAuth();
@@ -136,8 +150,10 @@ export default function ProfilePage() {
     retry: false,
   });
 
+  const isStaff = user?.role !== "student";
+
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-6 max-w-2xl">
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold">My Profile</h1>
@@ -148,28 +164,77 @@ export default function ProfilePage() {
         </Button>
       </div>
 
-      {/* Account info */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <User className="h-4 w-4" /> Account Information
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {[
-              ["Full Name", user?.fullName],
-              ["Email", user?.email],
-              ["Role", roleLabel[user?.role ?? ""] ?? user?.role],
-            ].map(([label, value]) => (
-              <div key={label} className="flex justify-between border-b pb-2 last:border-0 text-sm">
-                <span className="text-muted-foreground font-medium">{label}</span>
-                <span className="text-right">{value ?? "—"}</span>
+      {/* Staff Profile Card with Avatar */}
+      {isStaff && (
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-start gap-5">
+              {/* Avatar */}
+              <div className="shrink-0">
+                <img
+                  src={avatarUrl(user?.avatarSeed)}
+                  alt={user?.fullName ?? "Avatar"}
+                  className="w-24 h-24 rounded-2xl bg-muted border border-border shadow-sm"
+                  onError={(e) => {
+                    const el = e.target as HTMLImageElement;
+                    el.src = `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(user?.fullName ?? "U")}&backgroundColor=ff7a00`;
+                  }}
+                />
               </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+
+              {/* Info */}
+              <div className="flex-1 space-y-3">
+                <div>
+                  <h2 className="text-xl font-semibold">
+                    {[user?.salutation, user?.fullName].filter(Boolean).join(" ")}
+                  </h2>
+                  {user?.designation && (
+                    <p className="text-sm text-muted-foreground flex items-center gap-1.5 mt-0.5">
+                      <Briefcase className="h-3.5 w-3.5" />
+                      {user.designation}
+                    </p>
+                  )}
+                  <div className="mt-2">
+                    <Badge className={roleColors[user?.role ?? ""] ?? "bg-gray-100 text-gray-800"} variant="secondary">
+                      {roleLabel[user?.role ?? ""] ?? user?.role}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  {user?.employeeId && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <BadgeCheck className="h-4 w-4 text-primary shrink-0" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Employee ID</p>
+                        <p className="font-mono font-medium">{user.employeeId}</p>
+                      </div>
+                    </div>
+                  )}
+                  {user?.unitName && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <Building2 className="h-4 w-4 text-primary shrink-0" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Unit</p>
+                        <p className="font-medium">{user.unitName}</p>
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2 text-sm">
+                    <div className="h-4 w-4 shrink-0 flex items-center justify-center">
+                      <span className="text-xs">@</span>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Email</p>
+                      <p className="font-medium text-xs break-all">{user?.email}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Student: candidate profile */}
       {user?.role === "student" && (
@@ -178,7 +243,6 @@ export default function ProfilePage() {
           {(error || !profile) && !isLoading && (
             <Card>
               <CardContent className="py-12 text-center">
-                <User className="h-12 w-12 mx-auto text-muted-foreground/40 mb-3" />
                 <p className="text-muted-foreground text-sm">Candidate profile not set up yet.</p>
                 <p className="text-xs text-muted-foreground mt-1">Please contact your exam coordinator.</p>
               </CardContent>

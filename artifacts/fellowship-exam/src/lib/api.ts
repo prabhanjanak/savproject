@@ -11,9 +11,15 @@ export type Role =
 export interface User {
   id: number;
   email: string;
+  salutation: string | null;
   fullName: string;
+  employeeId: string | null;
+  designation: string | null;
+  gender: string | null;
+  avatarSeed: string | null;
   role: Role;
   unitId: number | null;
+  unitName: string | null;
   programId: number | null;
   forcePasswordReset: boolean;
 }

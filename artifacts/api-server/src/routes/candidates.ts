@@ -236,7 +236,7 @@ router.get("/candidates/:candidateId", requireAuth, async (req, res) => {
   res.json(await fullCandidate(c));
 });
 
-router.post("/candidates/:candidateId/assign-unit", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+router.post("/candidates/:candidateId/assign-unit", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const id = Number(req.params["candidateId"]);
   const { unitId } = req.body as { unitId: number };
   const [c] = await db.update(candidatesTable).set({ unitId }).where(eq(candidatesTable.id, id)).returning();
@@ -275,7 +275,7 @@ async function cascadeDeleteCandidates(ids: number[]) {
 }
 
 // DELETE single candidate
-router.delete("/candidates/:id", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+router.delete("/candidates/:id", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const id = Number(req.params.id);
   if (!id) { res.status(400).json({ error: "Invalid id" }); return; }
   await cascadeDeleteCandidates([id]);
@@ -283,7 +283,7 @@ router.delete("/candidates/:id", requireAuth, requireRole("super_admin", "progra
 });
 
 // POST bulk-delete candidates
-router.post("/candidates/bulk-delete", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+router.post("/candidates/bulk-delete", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const { ids } = req.body as { ids: number[] };
   if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids array required" }); return; }
   await cascadeDeleteCandidates(ids);

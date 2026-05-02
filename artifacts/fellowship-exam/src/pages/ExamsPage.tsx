@@ -54,7 +54,7 @@ export default function ExamsPage() {
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
-  const canManage = user?.role === "super_admin" || user?.role === "program_admin";
+  const canManage = user?.role === "super_admin" || user?.role === "program_admin" || user?.role === "central_exam_coordinator";
 
   const kindLabel: Record<string, string> = {
     mcq: "MCQ", psychometric: "Psychometric", written: "Written",

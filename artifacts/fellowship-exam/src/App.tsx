@@ -20,6 +20,7 @@ import ProfilePage from "@/pages/ProfilePage";
 import ResultsPage from "@/pages/ResultsPage";
 import ApplicationFormsPage from "@/pages/ApplicationFormsPage";
 import UnitsPage from "@/pages/UnitsPage";
+import SeatMatrixPage from "@/pages/SeatMatrixPage";
 import ApplyPage from "@/pages/ApplyPage";
 import NotFound from "@/pages/not-found";
 import { Loader2 } from "lucide-react";
@@ -64,6 +65,7 @@ function AppRouter() {
             <Route path="/allocations" component={AllocationsPage} />
             <Route path="/application-forms" component={ApplicationFormsPage} />
             <Route path="/units" component={UnitsPage} />
+            <Route path="/seat-matrix" component={SeatMatrixPage} />
             <Route path="/profile" component={ProfilePage} />
             <Route path="/results" component={ResultsPage} />
             <Route component={NotFound} />

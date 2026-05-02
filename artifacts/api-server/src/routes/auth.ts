@@ -1,18 +1,29 @@
 import { Router } from "express";
 import { eq } from "drizzle-orm";
-import { db, usersTable } from "@workspace/db";
+import { db, usersTable, unitsTable } from "@workspace/db";
 import { signToken, hashPassword, comparePassword } from "../lib/auth";
 import { requireAuth } from "../middleware/auth";
 
 const router: Router = Router();
 
-function formatUser(user: typeof usersTable.$inferSelect) {
+async function formatUser(user: typeof usersTable.$inferSelect) {
+  let unitName: string | null = null;
+  if (user.unitId) {
+    const [unit] = await db.select().from(unitsTable).where(eq(unitsTable.id, user.unitId));
+    unitName = unit?.name ?? null;
+  }
   return {
     id: user.id,
     email: user.email,
+    salutation: user.salutation ?? null,
     fullName: user.fullName,
+    employeeId: user.employeeId ?? null,
+    designation: (user as Record<string, unknown>)["designation"] as string | null ?? null,
+    gender: (user as Record<string, unknown>)["gender"] as string | null ?? null,
+    avatarSeed: (user as Record<string, unknown>)["avatarSeed"] as string | null ?? null,
     role: user.role,
     unitId: user.unitId,
+    unitName,
     programId: user.programId,
     forcePasswordReset: user.forcePasswordReset,
   };
@@ -44,7 +55,7 @@ router.post("/auth/login", async (req, res) => {
     return;
   }
   const token = signToken({ userId: user.id, email: user.email, role: user.role });
-  res.json({ token, user: formatUser(user) });
+  res.json({ token, user: await formatUser(user) });
 });
 
 router.get("/auth/me", requireAuth, async (req, res) => {
@@ -54,7 +65,7 @@ router.get("/auth/me", requireAuth, async (req, res) => {
     res.status(404).json({ error: "User not found" });
     return;
   }
-  res.json(formatUser(user));
+  res.json(await formatUser(user));
 });
 
 router.post("/auth/change-password", requireAuth, async (req, res) => {
@@ -87,7 +98,7 @@ router.post("/auth/change-password", requireAuth, async (req, res) => {
     res.status(500).json({ error: "Failed to update password" });
     return;
   }
-  res.json({ success: true, user: formatUser(updated) });
+  res.json({ success: true, user: await formatUser(updated) });
 });
 
 // Admin: reset any user's password

@@ -94,7 +94,7 @@ function cell(row: unknown[], col: number): string {
   return String(v).trim();
 }
 
-router.post("/import/excel", requireAuth, requireRole("super_admin"), async (_req, res) => {
+router.post("/import/excel", requireAuth, requireRole("super_admin", "central_exam_coordinator"), async (_req, res) => {
   try {
     const xlsxPath = path.resolve(
       process.cwd(),

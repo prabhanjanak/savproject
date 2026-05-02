@@ -9,12 +9,16 @@ const router: Router = Router();
 const COORDINATOR_MANAGEABLE_ROLES = ["central_exam_coordinator", "unit_coordinator", "doctor"];
 
 function fmtUser(u: typeof usersTable.$inferSelect, unitName: string | null, programName: string | null) {
+  const ur = u as Record<string, unknown>;
   return {
     id: u.id,
     email: u.email,
     salutation: u.salutation ?? null,
     fullName: u.fullName,
     employeeId: u.employeeId ?? null,
+    designation: (ur["designation"] as string | null) ?? null,
+    gender: (ur["gender"] as string | null) ?? null,
+    avatarSeed: (ur["avatarSeed"] as string | null) ?? null,
     role: u.role,
     unitId: u.unitId,
     unitName,
@@ -58,8 +62,9 @@ router.post(
   requireRole("super_admin", "central_exam_coordinator"),
   async (req, res) => {
     const callerRole = req.user!.role;
-    const { email, fullName, salutation, employeeId, password, role, unitId, programId } = req.body as {
+    const { email, fullName, salutation, employeeId, designation, gender, avatarSeed, password, role, unitId, programId } = req.body as {
       email: string; fullName: string; salutation?: string; employeeId?: string;
+      designation?: string; gender?: string; avatarSeed?: string;
       password?: string; role: string; unitId?: number | null; programId?: number | null;
     };
 
@@ -83,7 +88,11 @@ router.post(
     const passwordHash = await hashPassword(password || "Welcome@123");
     const [user] = await db.insert(usersTable).values({
       email: lowered, fullName, salutation: salutation ?? null,
-      employeeId: employeeId ?? null, passwordHash, role,
+      employeeId: employeeId ?? null,
+      ...(designation !== undefined && { designation }),
+      ...(gender !== undefined && { gender }),
+      ...(avatarSeed !== undefined && { avatarSeed }),
+      passwordHash, role,
       unitId: unitId ?? null,
       programId: programId ?? null,
       forcePasswordReset: true,
@@ -113,9 +122,9 @@ router.patch(
       }
     }
 
-    const { active, role, unitId, fullName, salutation, employeeId, email } = req.body as {
+    const { active, role, unitId, fullName, salutation, employeeId, designation, gender, avatarSeed, email } = req.body as {
       active?: boolean; role?: string; unitId?: number | null; fullName?: string;
-      salutation?: string; employeeId?: string; email?: string;
+      salutation?: string; employeeId?: string; designation?: string; gender?: string; avatarSeed?: string; email?: string;
     };
 
     if (callerRole === "central_exam_coordinator" && role && !COORDINATOR_MANAGEABLE_ROLES.includes(role)) {
@@ -130,6 +139,9 @@ router.patch(
     if (fullName !== undefined) update["fullName"] = fullName;
     if (salutation !== undefined) update["salutation"] = salutation;
     if (employeeId !== undefined) update["employeeId"] = employeeId;
+    if (designation !== undefined) update["designation"] = designation;
+    if (gender !== undefined) update["gender"] = gender;
+    if (avatarSeed !== undefined) update["avatarSeed"] = avatarSeed;
     if (email !== undefined) update["email"] = email.toLowerCase();
 
     const [u] = await db.update(usersTable).set(update).where(eq(usersTable.id, id)).returning();

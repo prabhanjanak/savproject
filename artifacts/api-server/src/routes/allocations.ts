@@ -43,7 +43,7 @@ async function listAllocations(programId?: number) {
   });
 }
 
-router.post("/allocations/run", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+router.post("/allocations/run", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const { programId } = req.body as { programId: number };
   if (!programId) { res.status(400).json({ error: "programId required" }); return; }
   const specs = await db.select().from(specialitiesTable).where(eq(specialitiesTable.programId, programId));
@@ -121,7 +121,7 @@ router.get("/allocations/me", requireAuth, requireRole("student"), async (req, r
   res.json(out);
 });
 
-router.post("/allocations/:allocationId/override", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+router.post("/allocations/:allocationId/override", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const id = Number(req.params["allocationId"]);
   const { specialityId, status } = req.body as { specialityId?: number | null; status: string };
   const [a] = await db.update(allocationsTable).set({

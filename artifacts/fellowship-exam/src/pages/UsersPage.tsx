@@ -15,13 +15,28 @@ import { useToast } from "@/hooks/use-toast";
 
 interface User {
   id: number; email: string; salutation: string | null; fullName: string;
-  employeeId: string | null; role: string;
+  employeeId: string | null; designation: string | null; gender: string | null;
+  avatarSeed: string | null; role: string;
   active: boolean; unitId: number | null; unitName: string | null;
   forcePasswordReset: boolean;
 }
 interface Unit { id: number; name: string; city: string; }
 
 const SALUTATIONS = ["Dr.", "Mr.", "Ms.", "Mrs.", "Prof."];
+
+const MALE_SEEDS = ["Aiden", "Felix", "Jasper", "Liam", "Noah", "Oliver", "Lucas", "Mason"];
+const FEMALE_SEEDS = ["Sophia", "Emma", "Olivia", "Ava", "Grace", "Lily", "Mia", "Zoe"];
+const OTHER_SEEDS = ["Alex", "Robin", "Jordan", "Taylor", "Morgan", "Casey", "Drew", "Skyler"];
+
+function randomSeed(gender: string): string {
+  const pool = gender === "male" ? MALE_SEEDS : gender === "female" ? FEMALE_SEEDS : OTHER_SEEDS;
+  return pool[Math.floor(Math.random() * pool.length)]!;
+}
+
+function avatarUrl(seed: string | null): string {
+  const s = seed ?? "default";
+  return `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(s)}&backgroundColor=b6e3f4,c0aede,d1d4f9,ffd5dc,ffdfbf`;
+}
 
 const roleColors: Record<string, string> = {
   super_admin: "bg-red-100 text-red-800",
@@ -55,9 +70,11 @@ const COORDINATOR_ROLES = [
   { value: "doctor", label: "Doctor / Interviewer" },
 ];
 
-const UNIT_REQUIRED = ["unit_coordinator", "doctor"];
-
-const EMPTY_FORM = { salutation: "", fullName: "", email: "", employeeId: "", role: "unit_coordinator", unitId: "" };
+const EMPTY_FORM = {
+  salutation: "", fullName: "", email: "", employeeId: "",
+  designation: "", gender: "", avatarSeed: "",
+  role: "unit_coordinator", unitId: "",
+};
 
 export default function UsersPage() {
   const { user: me } = useAuth();
@@ -92,6 +109,9 @@ export default function UsersPage() {
         ...data,
         salutation: data.salutation || null,
         employeeId: data.employeeId || null,
+        designation: data.designation || null,
+        gender: data.gender || null,
+        avatarSeed: data.avatarSeed || null,
         unitId: data.unitId ? Number(data.unitId) : null,
       }),
     onSuccess: () => {
@@ -104,7 +124,8 @@ export default function UsersPage() {
   });
 
   const editMutation = useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Partial<User> }) => api.patch<User>(`/users/${id}`, data),
+    mutationFn: ({ id, data }: { id: number; data: Partial<User> & { avatarSeed?: string | null } }) =>
+      api.patch<User>(`/users/${id}`, data),
     onSuccess: () => { toast({ title: "User updated" }); qc.invalidateQueries({ queryKey: ["users"] }); setEditUser(null); },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
@@ -128,12 +149,14 @@ export default function UsersPage() {
       u.fullName.toLowerCase().includes(search.toLowerCase()) ||
       u.email.toLowerCase().includes(search.toLowerCase()) ||
       (u.unitName ?? "").toLowerCase().includes(search.toLowerCase()) ||
-      (u.employeeId ?? "").toLowerCase().includes(search.toLowerCase());
+      (u.employeeId ?? "").toLowerCase().includes(search.toLowerCase()) ||
+      (u.designation ?? "").toLowerCase().includes(search.toLowerCase());
     return matchSearch && (roleFilter === "all" || u.role === roleFilter);
   });
 
-  const needsUnit = (role: string) => UNIT_REQUIRED.includes(role);
   const displayName = (u: User) => [u.salutation, u.fullName].filter(Boolean).join(" ");
+
+  const isFormValid = form.fullName && form.email && form.employeeId && form.designation && form.gender && form.unitId && form.role;
 
   return (
     <div className="p-6 space-y-5">
@@ -150,7 +173,7 @@ export default function UsersPage() {
       <div className="flex gap-2 flex-wrap">
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Search by name, email, employee ID or unit…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
+          <Input placeholder="Search by name, email, employee ID, designation or unit…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
         <Select value={roleFilter} onValueChange={setRoleFilter}>
           <SelectTrigger className="w-52"><SelectValue placeholder="All roles" /></SelectTrigger>
@@ -171,8 +194,9 @@ export default function UsersPage() {
                 <thead className="border-b bg-muted/40">
                   <tr>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Designation</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Email</th>
-                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Employee ID</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Emp ID</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Role</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Unit</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
@@ -183,11 +207,22 @@ export default function UsersPage() {
                   {filtered.map((u) => (
                     <tr key={u.id} className="border-b last:border-0 hover:bg-muted/20">
                       <td className="px-4 py-3">
-                        <p className="font-medium">{displayName(u)}</p>
-                        {u.forcePasswordReset && (
-                          <span className="text-[10px] text-amber-600 font-medium">⚠ Pending password reset</span>
-                        )}
+                        <div className="flex items-center gap-2.5">
+                          <img
+                            src={avatarUrl(u.avatarSeed)}
+                            alt={u.fullName}
+                            className="w-8 h-8 rounded-full bg-muted shrink-0"
+                            onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                          />
+                          <div>
+                            <p className="font-medium">{displayName(u)}</p>
+                            {u.forcePasswordReset && (
+                              <span className="text-[10px] text-amber-600 font-medium">⚠ Pending reset</span>
+                            )}
+                          </div>
+                        </div>
                       </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">{u.designation ?? "—"}</td>
                       <td className="px-4 py-3 text-muted-foreground text-xs">{u.email}</td>
                       <td className="px-4 py-3">
                         {u.employeeId ? (
@@ -236,7 +271,7 @@ export default function UsersPage() {
                     </tr>
                   ))}
                   {filtered.length === 0 && (
-                    <tr><td colSpan={7} className="text-center py-8 text-muted-foreground">No users found</td></tr>
+                    <tr><td colSpan={8} className="text-center py-8 text-muted-foreground">No users found</td></tr>
                   )}
                 </tbody>
               </table>
@@ -247,32 +282,40 @@ export default function UsersPage() {
 
       {/* Add User Dialog */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Add User</DialogTitle></DialogHeader>
           <div className="grid gap-3">
             <Alert className="text-xs py-2">
               <AlertDescription>New users will receive initial password: <code className="font-mono">Welcome@123</code> and must reset it on first login.</AlertDescription>
             </Alert>
 
-            {/* Salutation + Full Name on same row */}
+            {/* Avatar preview */}
+            {form.gender && (
+              <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
+                <img src={avatarUrl(form.avatarSeed || null)} alt="Avatar" className="w-14 h-14 rounded-full bg-muted" />
+                <div>
+                  <p className="text-xs font-medium">Assigned Avatar</p>
+                  <p className="text-xs text-muted-foreground">{form.avatarSeed}</p>
+                  <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => setForm((f) => ({ ...f, avatarSeed: randomSeed(f.gender) }))}>
+                    Regenerate
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Salutation + Full Name */}
             <div className="space-y-1">
               <Label>Name <span className="text-red-500">*</span></Label>
               <div className="flex gap-2">
                 <Select value={form.salutation} onValueChange={(v) => setForm((f) => ({ ...f, salutation: v }))}>
-                  <SelectTrigger className="w-28 shrink-0">
-                    <SelectValue placeholder="Title" />
-                  </SelectTrigger>
+                  <SelectTrigger className="w-28 shrink-0"><SelectValue placeholder="Title" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">None</SelectItem>
                     {SALUTATIONS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                <Input
-                  className="flex-1"
-                  placeholder="Full name"
-                  value={form.fullName}
-                  onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
-                />
+                <Input className="flex-1" placeholder="Full name" value={form.fullName}
+                  onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} />
               </div>
             </div>
 
@@ -283,35 +326,48 @@ export default function UsersPage() {
             </div>
 
             <div className="space-y-1">
-              <Label>Employee ID</Label>
+              <Label>Employee ID <span className="text-red-500">*</span></Label>
               <Input placeholder="e.g. SAV-001" value={form.employeeId}
                 onChange={(e) => setForm((f) => ({ ...f, employeeId: e.target.value }))} />
             </div>
 
             <div className="space-y-1">
+              <Label>Designation <span className="text-red-500">*</span></Label>
+              <Input placeholder="e.g. Senior Ophthalmologist" value={form.designation}
+                onChange={(e) => setForm((f) => ({ ...f, designation: e.target.value }))} />
+            </div>
+
+            <div className="space-y-1">
+              <Label>Gender <span className="text-red-500">*</span></Label>
+              <Select value={form.gender} onValueChange={(v) => setForm((f) => ({ ...f, gender: v, avatarSeed: randomSeed(v) }))}>
+                <SelectTrigger><SelectValue placeholder="Select gender" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="male">Male</SelectItem>
+                  <SelectItem value="female">Female</SelectItem>
+                  <SelectItem value="other">Other / Prefer not to say</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1">
               <Label>Role <span className="text-red-500">*</span></Label>
-              <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v, unitId: "" }))}>
+              <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{availableRoles.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
 
-            {needsUnit(form.role) && (
-              <div className="space-y-1">
-                <Label>Assign to Unit {form.role === "unit_coordinator" && <span className="text-red-500">*</span>}</Label>
-                <Select value={form.unitId} onValueChange={(v) => setForm((f) => ({ ...f, unitId: v }))}>
-                  <SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger>
-                  <SelectContent>{units.map((u) => <SelectItem key={u.id} value={String(u.id)}>{u.name} — {u.city}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-            )}
+            <div className="space-y-1">
+              <Label>Unit <span className="text-red-500">*</span></Label>
+              <Select value={form.unitId} onValueChange={(v) => setForm((f) => ({ ...f, unitId: v }))}>
+                <SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger>
+                <SelectContent>{units.map((u) => <SelectItem key={u.id} value={String(u.id)}>{u.name} — {u.city}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
-            <Button
-              disabled={!form.fullName || !form.email || (form.role === "unit_coordinator" && !form.unitId) || addMutation.isPending}
-              onClick={() => addMutation.mutate(form)}
-            >
+            <Button variant="outline" onClick={() => { setAddOpen(false); setForm(EMPTY_FORM); }}>Cancel</Button>
+            <Button disabled={!isFormValid || addMutation.isPending} onClick={() => addMutation.mutate(form)}>
               {addMutation.isPending ? "Creating…" : "Create User"}
             </Button>
           </DialogFooter>
@@ -321,17 +377,29 @@ export default function UsersPage() {
       {/* Edit User Dialog */}
       {editUser && (
         <Dialog open={!!editUser} onOpenChange={() => setEditUser(null)}>
-          <DialogContent className="max-w-md">
+          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>Edit User</DialogTitle></DialogHeader>
             <div className="grid gap-3">
-              {/* Salutation + Name */}
+              {/* Avatar preview */}
+              <div className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
+                <img src={avatarUrl(editUser.avatarSeed)} alt={editUser.fullName} className="w-14 h-14 rounded-full bg-muted" />
+                <div>
+                  <p className="text-xs font-medium">Avatar</p>
+                  <p className="text-xs text-muted-foreground">{editUser.avatarSeed ?? "None assigned"}</p>
+                  {editUser.gender && (
+                    <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => setEditUser((u) => u ? { ...u, avatarSeed: randomSeed(u.gender ?? "other") } : u)}>
+                      Regenerate
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* Name */}
               <div className="space-y-1">
                 <Label>Name</Label>
                 <div className="flex gap-2">
                   <Select value={editUser.salutation ?? "none"} onValueChange={(v) => setEditUser((u) => u ? { ...u, salutation: v === "none" ? null : v } : u)}>
-                    <SelectTrigger className="w-28 shrink-0">
-                      <SelectValue placeholder="Title" />
-                    </SelectTrigger>
+                    <SelectTrigger className="w-28 shrink-0"><SelectValue placeholder="Title" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">None</SelectItem>
                       {SALUTATIONS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -349,9 +417,27 @@ export default function UsersPage() {
               </div>
 
               <div className="space-y-1">
-                <Label>Employee ID</Label>
+                <Label>Employee ID <span className="text-red-500">*</span></Label>
                 <Input placeholder="e.g. SAV-001" value={editUser.employeeId ?? ""}
                   onChange={(e) => setEditUser((u) => u ? { ...u, employeeId: e.target.value || null } : u)} />
+              </div>
+
+              <div className="space-y-1">
+                <Label>Designation <span className="text-red-500">*</span></Label>
+                <Input placeholder="e.g. Senior Ophthalmologist" value={editUser.designation ?? ""}
+                  onChange={(e) => setEditUser((u) => u ? { ...u, designation: e.target.value || null } : u)} />
+              </div>
+
+              <div className="space-y-1">
+                <Label>Gender</Label>
+                <Select value={editUser.gender ?? ""} onValueChange={(v) => setEditUser((u) => u ? { ...u, gender: v, avatarSeed: randomSeed(v) } : u)}>
+                  <SelectTrigger><SelectValue placeholder="Select gender" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="male">Male</SelectItem>
+                    <SelectItem value="female">Female</SelectItem>
+                    <SelectItem value="other">Other / Prefer not to say</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {editUser.role !== "super_admin" && (
@@ -363,15 +449,15 @@ export default function UsersPage() {
                   </Select>
                 </div>
               )}
-              {needsUnit(editUser.role) && (
-                <div className="space-y-1">
-                  <Label>Unit</Label>
-                  <Select value={editUser.unitId ? String(editUser.unitId) : ""} onValueChange={(v) => setEditUser((u) => u ? { ...u, unitId: Number(v) } : u)}>
-                    <SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger>
-                    <SelectContent>{units.map((u) => <SelectItem key={u.id} value={String(u.id)}>{u.name} — {u.city}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-              )}
+
+              <div className="space-y-1">
+                <Label>Unit <span className="text-red-500">*</span></Label>
+                <Select value={editUser.unitId ? String(editUser.unitId) : ""} onValueChange={(v) => setEditUser((u) => u ? { ...u, unitId: Number(v) } : u)}>
+                  <SelectTrigger><SelectValue placeholder="Select unit" /></SelectTrigger>
+                  <SelectContent>{units.map((u) => <SelectItem key={u.id} value={String(u.id)}>{u.name} — {u.city}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+
               <div className="space-y-1">
                 <Label>Status</Label>
                 <Select value={editUser.active ? "active" : "disabled"} onValueChange={(v) => setEditUser((u) => u ? { ...u, active: v === "active" } : u)}>
@@ -385,18 +471,23 @@ export default function UsersPage() {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditUser(null)}>Cancel</Button>
-              <Button disabled={editMutation.isPending} onClick={() => editMutation.mutate({
-                id: editUser.id,
-                data: {
-                  email: editUser.email,
-                  fullName: editUser.fullName,
-                  salutation: editUser.salutation,
-                  employeeId: editUser.employeeId,
-                  role: editUser.role,
-                  unitId: editUser.unitId,
-                  active: editUser.active,
-                },
-              })}>
+              <Button
+                disabled={!editUser.fullName || !editUser.email || !editUser.employeeId || !editUser.designation || !editUser.unitId || editMutation.isPending}
+                onClick={() => editMutation.mutate({
+                  id: editUser.id,
+                  data: {
+                    email: editUser.email,
+                    fullName: editUser.fullName,
+                    salutation: editUser.salutation,
+                    employeeId: editUser.employeeId,
+                    designation: editUser.designation,
+                    gender: editUser.gender,
+                    avatarSeed: editUser.avatarSeed,
+                    role: editUser.role,
+                    unitId: editUser.unitId,
+                    active: editUser.active,
+                  },
+                })}>
                 {editMutation.isPending ? "Saving…" : "Save Changes"}
               </Button>
             </DialogFooter>

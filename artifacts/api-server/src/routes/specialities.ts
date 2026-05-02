@@ -27,7 +27,7 @@ router.get("/specialities", requireAuth, async (req, res) => {
   })));
 });
 
-router.post("/specialities", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+router.post("/specialities", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const { programId, name, code, seats } = req.body as {
     programId: number;
     name: string;
@@ -43,7 +43,7 @@ router.post("/specialities", requireAuth, requireRole("super_admin", "program_ad
   res.json({ id: s.id, programId: s.programId, name: s.name, code: s.code, seats: s.seats, filledSeats: 0 });
 });
 
-router.patch("/specialities/:specialityId", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+router.patch("/specialities/:specialityId", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const id = Number(req.params["specialityId"]);
   const { name, seats } = req.body as { name?: string; seats?: number };
   const update: Record<string, unknown> = {};

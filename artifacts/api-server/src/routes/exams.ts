@@ -43,7 +43,7 @@ router.get("/exams", requireAuth, async (req, res) => {
   }));
 });
 
-router.post("/exams", requireAuth, requireRole("super_admin", "program_admin"), async (req, res) => {
+router.post("/exams", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const body = req.body as {
     title: string;
     kind: string;

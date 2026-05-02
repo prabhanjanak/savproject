@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Search, UserPlus, Eye, FolderOpen, ExternalLink, Upload, Filter, ClipboardEdit, Trash2 } from "lucide-react";
+import { Search, UserPlus, Eye, FolderOpen, ExternalLink, Upload, Filter, ClipboardEdit, Trash2, Building2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface CandidateDocument {
@@ -117,6 +117,8 @@ export default function CandidatesPage() {
   const [importLoading, setImportLoading] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [deleteConfirm, setDeleteConfirm] = useState<{ ids: number[]; label: string } | null>(null);
+  const [assignUnitCandidate, setAssignUnitCandidate] = useState<Candidate | null>(null);
+  const [assignUnitId, setAssignUnitId] = useState<string>("");
 
   const [form, setForm] = useState({
     fullName: "", email: "", phone: "", gender: "", qualification: "", collegeName: "", address: "",
@@ -125,6 +127,23 @@ export default function CandidatesPage() {
   const { data: candidates = [], isLoading } = useQuery<Candidate[]>({
     queryKey: ["candidates"],
     queryFn: () => api.get<Candidate[]>("/candidates"),
+  });
+
+  const { data: units = [] } = useQuery<{ id: number; name: string; city: string }[]>({
+    queryKey: ["units"],
+    queryFn: () => api.get("/units"),
+  });
+
+  const assignUnitMutation = useMutation({
+    mutationFn: ({ candidateId, unitId }: { candidateId: number; unitId: number }) =>
+      api.post(`/candidates/${candidateId}/assign-unit`, { unitId }),
+    onSuccess: () => {
+      toast({ title: "Unit assigned successfully" });
+      qc.invalidateQueries({ queryKey: ["candidates"] });
+      setAssignUnitCandidate(null);
+      setAssignUnitId("");
+    },
+    onError: (e: Error) => toast({ title: "Assign failed", description: e.message, variant: "destructive" }),
   });
 
   const addMutation = useMutation({
@@ -186,10 +205,10 @@ export default function CandidatesPage() {
     return matchSearch && matchSpec && matchStatus;
   });
 
-  const canManage = user?.role === "super_admin" || user?.role === "program_admin";
   const isSuperAdmin = user?.role === "super_admin";
   const isCEC = user?.role === "central_exam_coordinator";
-  const canEnterScores = canManage || isCEC;
+  const canManage = user?.role === "super_admin" || user?.role === "program_admin" || isCEC;
+  const canEnterScores = canManage;
 
   const allFilteredIds = filtered.map((c) => c.id);
   const allSelected = allFilteredIds.length > 0 && allFilteredIds.every((id) => selected.has(id));
@@ -255,7 +274,7 @@ export default function CandidatesPage() {
               <Trash2 className="h-4 w-4" /> Delete {selectedCount} selected
             </Button>
           )}
-          {isSuperAdmin && (
+          {(isSuperAdmin || isCEC) && (
             <Button variant="outline" className="gap-2" onClick={handleImportExcel} disabled={importLoading}>
               <Upload className="h-4 w-4" />{importLoading ? "Importing…" : "Import from Excel"}
             </Button>
@@ -398,6 +417,11 @@ export default function CandidatesPage() {
                             <Eye className="h-3.5 w-3.5" />
                           </Button>
                           {canManage && (
+                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => { setAssignUnitCandidate(c); setAssignUnitId(c.unitId ? String(c.unitId) : ""); }} title="Assign Unit">
+                              <Building2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                          {canManage && (
                             <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => confirmDelete([c.id])}>
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
@@ -515,6 +539,43 @@ export default function CandidatesPage() {
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Assign Unit Dialog */}
+      <Dialog open={!!assignUnitCandidate} onOpenChange={(o) => { if (!o) { setAssignUnitCandidate(null); setAssignUnitId(""); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Building2 className="h-4 w-4" /> Assign Unit
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">Candidate: <strong>{assignUnitCandidate?.fullName}</strong></p>
+            {assignUnitCandidate?.unitName && (
+              <p className="text-xs text-muted-foreground">Current unit: <span className="font-medium">{assignUnitCandidate.unitName}</span></p>
+            )}
+            <div className="space-y-1.5">
+              <Label>Select Unit</Label>
+              <Select value={assignUnitId} onValueChange={setAssignUnitId}>
+                <SelectTrigger><SelectValue placeholder="Choose a unit…" /></SelectTrigger>
+                <SelectContent>
+                  {units.map((u) => (
+                    <SelectItem key={u.id} value={String(u.id)}>{u.name} — {u.city}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setAssignUnitCandidate(null); setAssignUnitId(""); }}>Cancel</Button>
+            <Button
+              disabled={!assignUnitId || assignUnitMutation.isPending}
+              onClick={() => assignUnitMutation.mutate({ candidateId: assignUnitCandidate!.id, unitId: Number(assignUnitId) })}
+            >
+              {assignUnitMutation.isPending ? "Assigning…" : "Assign Unit"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
