@@ -18,3 +18,9 @@ id = "q4g2bOMHS1ZCgQQG0tpaK"
 uri = "file://DOMAIN_DEPLOYMENT.md"
 type = "text"
 title = "How to host on sankaraeye.com"
+
+[[outputs]]
+id = "vcRYaEmzXUb7Qa7p4A9Hp"
+uri = "file://fellowship-exam-deploy.zip"
+type = "unspecified"
+title = "Fellowship Exam System — Deployment Package"
