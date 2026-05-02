@@ -12,7 +12,9 @@ function fmtUser(u: typeof usersTable.$inferSelect, unitName: string | null, pro
   return {
     id: u.id,
     email: u.email,
+    salutation: u.salutation ?? null,
     fullName: u.fullName,
+    employeeId: u.employeeId ?? null,
     role: u.role,
     unitId: u.unitId,
     unitName,
@@ -56,9 +58,9 @@ router.post(
   requireRole("super_admin", "central_exam_coordinator"),
   async (req, res) => {
     const callerRole = req.user!.role;
-    const { email, fullName, password, role, unitId, programId } = req.body as {
-      email: string; fullName: string; password?: string; role: string;
-      unitId?: number | null; programId?: number | null;
+    const { email, fullName, salutation, employeeId, password, role, unitId, programId } = req.body as {
+      email: string; fullName: string; salutation?: string; employeeId?: string;
+      password?: string; role: string; unitId?: number | null; programId?: number | null;
     };
 
     if (!email || !fullName || !role) {
@@ -81,7 +83,8 @@ router.post(
     // New users always get Welcome@123 with force reset
     const passwordHash = await hashPassword(password || "Welcome@123");
     const [user] = await db.insert(usersTable).values({
-      email: lowered, fullName, passwordHash, role,
+      email: lowered, fullName, salutation: salutation ?? null,
+      employeeId: employeeId ?? null, passwordHash, role,
       unitId: unitId ?? null,
       programId: programId ?? null,
       forcePasswordReset: true,
@@ -111,8 +114,9 @@ router.patch(
       }
     }
 
-    const { active, role, unitId, fullName } = req.body as {
+    const { active, role, unitId, fullName, salutation, employeeId } = req.body as {
       active?: boolean; role?: string; unitId?: number | null; fullName?: string;
+      salutation?: string; employeeId?: string;
     };
 
     if (callerRole === "central_exam_coordinator" && role && !COORDINATOR_MANAGEABLE_ROLES.includes(role)) {
@@ -125,6 +129,8 @@ router.patch(
     if (role !== undefined) update["role"] = role;
     if (unitId !== undefined) update["unitId"] = unitId;
     if (fullName !== undefined) update["fullName"] = fullName;
+    if (salutation !== undefined) update["salutation"] = salutation;
+    if (employeeId !== undefined) update["employeeId"] = employeeId;
 
     const [u] = await db.update(usersTable).set(update).where(eq(usersTable.id, id)).returning();
     if (!u) { res.status(404).json({ error: "Not found" }); return; }
