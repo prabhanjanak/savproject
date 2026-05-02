@@ -9,7 +9,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Badge } from "@/components/ui/badge";
 import { Plus, GraduationCap, Users, Star } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { Link } from "wouter";
 
 interface Program {
   id: number;
@@ -86,9 +85,7 @@ export default function ProgramsPage() {
                   </span>
                   <span className="text-muted-foreground font-mono text-xs">{p.totalSeats} seats</span>
                 </div>
-                <Link href={`/programs/${p.id}`}>
-                  <Button variant="outline" size="sm" className="w-full">View Details</Button>
-                </Link>
+                <div className="text-xs text-muted-foreground font-mono">{p.code}</div>
               </CardContent>
             </Card>
           ))}
