@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
 
 interface Particle {
-  x: number; y: number; vx: number; vy: number;
-  radius: number; opacity: number; pulseSpeed: number; pulsePhase: number;
+  x: number; y: number;
+  vx: number; vy: number;
   baseVx: number; baseVy: number;
+  radius: number; opacity: number;
+  pulseSpeed: number; pulsePhase: number;
 }
 
 interface Props {
@@ -31,20 +33,22 @@ export default function ParticleCanvas({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let W = canvas.offsetWidth;
-    let H = canvas.offsetHeight;
-    canvas.width = W;
-    canvas.height = H;
+    // Size the canvas
+    const resize = () => {
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
+    };
+    resize();
+
+    let W = canvas.width;
+    let H = canvas.height;
 
     const particles: Particle[] = Array.from({ length: count }, () => {
-      const vx = (Math.random() - 0.5) * 0.6;
-      const vy = (Math.random() - 0.5) * 0.6;
+      const vx = (Math.random() - 0.5) * 0.7;
+      const vy = (Math.random() - 0.5) * 0.7;
       return {
-        x: Math.random() * W,
-        y: Math.random() * H,
-        vx, vy,
-        baseVx: vx,
-        baseVy: vy,
+        x: Math.random() * W, y: Math.random() * H,
+        vx, vy, baseVx: vx, baseVy: vy,
         radius: Math.random() * 2.5 + 1,
         opacity: Math.random() * 0.5 + 0.25,
         pulseSpeed: Math.random() * 0.02 + 0.005,
@@ -53,11 +57,12 @@ export default function ParticleCanvas({
     });
 
     let frame = 0;
-    const REPEL_RADIUS = 100;
-    const REPEL_STRENGTH = 0.018;
+    const REPEL_RADIUS = 120;
+    const REPEL_FORCE = 6;
 
     function draw() {
-      if (!ctx) return;
+      W = canvas.width;
+      H = canvas.height;
       ctx.clearRect(0, 0, W, H);
       frame++;
 
@@ -65,49 +70,50 @@ export default function ParticleCanvas({
       const my = mouseRef.current.y;
 
       for (const p of particles) {
-        // Mouse repulsion
+        // Repulsion from cursor
         const dx = p.x - mx;
         const dy = p.y - my;
         const dist = Math.sqrt(dx * dx + dy * dy);
-
-        if (dist < REPEL_RADIUS && dist > 0) {
-          const force = (1 - dist / REPEL_RADIUS) * REPEL_STRENGTH;
-          p.vx += (dx / dist) * force * 8;
-          p.vy += (dy / dist) * force * 8;
+        if (dist < REPEL_RADIUS && dist > 0.5) {
+          const strength = (1 - dist / REPEL_RADIUS) * REPEL_FORCE;
+          p.vx += (dx / dist) * strength;
+          p.vy += (dy / dist) * strength;
         }
 
-        // Dampen back towards base velocity
-        p.vx += (p.baseVx - p.vx) * 0.04;
-        p.vy += (p.baseVy - p.vy) * 0.04;
+        // Spring back to base drift
+        p.vx += (p.baseVx - p.vx) * 0.05;
+        p.vy += (p.baseVy - p.vy) * 0.05;
+
+        // Clamp max speed
+        const spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+        if (spd > 8) { p.vx = (p.vx / spd) * 8; p.vy = (p.vy / spd) * 8; }
 
         p.x += p.vx;
         p.y += p.vy;
 
-        if (p.x < 0) p.x = W;
-        if (p.x > W) p.x = 0;
-        if (p.y < 0) p.y = H;
-        if (p.y > H) p.y = 0;
+        // Wrap edges
+        if (p.x < 0) p.x = W; if (p.x > W) p.x = 0;
+        if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
 
-        const pulse = p.opacity + Math.sin(frame * p.pulseSpeed + p.pulsePhase) * 0.15;
+        const alpha = Math.max(0.05, Math.min(0.9,
+          p.opacity + Math.sin(frame * p.pulseSpeed + p.pulsePhase) * 0.15
+        ));
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${color}, ${Math.max(0.05, Math.min(0.9, pulse))})`;
+        ctx.fillStyle = `rgba(${color}, ${alpha})`;
         ctx.fill();
       }
 
-      // Draw connections
+      // Connections
       for (let i = 0; i < particles.length; i++) {
         for (let j = i + 1; j < particles.length; j++) {
-          const a = particles[i]!;
-          const b = particles[j]!;
-          const cdx = a.x - b.x;
-          const cdy = a.y - b.y;
-          const d = Math.sqrt(cdx * cdx + cdy * cdy);
+          const a = particles[i]!, b = particles[j]!;
+          const d = Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
           if (d < maxDistance) {
             ctx.beginPath();
             ctx.moveTo(a.x, a.y);
             ctx.lineTo(b.x, b.y);
-            ctx.strokeStyle = `rgba(${connectionColor}, ${(1 - d / maxDistance) * 0.28})`;
+            ctx.strokeStyle = `rgba(${connectionColor}, ${(1 - d / maxDistance) * 0.3})`;
             ctx.lineWidth = 0.8;
             ctx.stroke();
           }
@@ -117,32 +123,30 @@ export default function ParticleCanvas({
       animRef.current = requestAnimationFrame(draw);
     }
 
+    // Track mouse relative to the canvas element itself
+    const onMove = (e: MouseEvent) => {
+      const r = canvas.getBoundingClientRect();
+      mouseRef.current = { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const onLeave = () => { mouseRef.current = { x: -9999, y: -9999 }; };
     const onResize = () => {
-      W = canvas.offsetWidth;
-      H = canvas.offsetHeight;
-      canvas.width = W;
-      canvas.height = H;
+      canvas.width = canvas.offsetWidth;
+      canvas.height = canvas.offsetHeight;
     };
 
-    const onMouseMove = (e: MouseEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      mouseRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    };
-    const onMouseLeave = () => { mouseRef.current = { x: -9999, y: -9999 }; };
-
+    // Attach to window so events fire regardless of which child element is under cursor
+    window.addEventListener("mousemove", onMove);
     window.addEventListener("resize", onResize);
-    // Listen on the parent so the full screen is covered
-    const parent = canvas.parentElement ?? window;
-    parent.addEventListener("mousemove", onMouseMove as EventListener);
-    parent.addEventListener("mouseleave", onMouseLeave as EventListener);
+    // Reset when mouse exits the browser window
+    document.addEventListener("mouseleave", onLeave);
 
     animRef.current = requestAnimationFrame(draw);
 
     return () => {
       cancelAnimationFrame(animRef.current);
+      window.removeEventListener("mousemove", onMove);
       window.removeEventListener("resize", onResize);
-      parent.removeEventListener("mousemove", onMouseMove as EventListener);
-      parent.removeEventListener("mouseleave", onMouseLeave as EventListener);
+      document.removeEventListener("mouseleave", onLeave);
     };
   }, [count, color, connectionColor, maxDistance]);
 
