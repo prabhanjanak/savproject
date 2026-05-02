@@ -343,6 +343,12 @@ export default function UsersPage() {
               </div>
 
               <div className="space-y-1">
+                <Label>Email</Label>
+                <Input type="email" value={editUser.email}
+                  onChange={(e) => setEditUser((u) => u ? { ...u, email: e.target.value } : u)} />
+              </div>
+
+              <div className="space-y-1">
                 <Label>Employee ID</Label>
                 <Input placeholder="e.g. SAV-001" value={editUser.employeeId ?? ""}
                   onChange={(e) => setEditUser((u) => u ? { ...u, employeeId: e.target.value || null } : u)} />
@@ -382,6 +388,7 @@ export default function UsersPage() {
               <Button disabled={editMutation.isPending} onClick={() => editMutation.mutate({
                 id: editUser.id,
                 data: {
+                  email: editUser.email,
                   fullName: editUser.fullName,
                   salutation: editUser.salutation,
                   employeeId: editUser.employeeId,

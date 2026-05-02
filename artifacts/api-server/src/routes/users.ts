@@ -114,9 +114,9 @@ router.patch(
       }
     }
 
-    const { active, role, unitId, fullName, salutation, employeeId } = req.body as {
+    const { active, role, unitId, fullName, salutation, employeeId, email } = req.body as {
       active?: boolean; role?: string; unitId?: number | null; fullName?: string;
-      salutation?: string; employeeId?: string;
+      salutation?: string; employeeId?: string; email?: string;
     };
 
     if (callerRole === "central_exam_coordinator" && role && !COORDINATOR_MANAGEABLE_ROLES.includes(role)) {
@@ -131,6 +131,7 @@ router.patch(
     if (fullName !== undefined) update["fullName"] = fullName;
     if (salutation !== undefined) update["salutation"] = salutation;
     if (employeeId !== undefined) update["employeeId"] = employeeId;
+    if (email !== undefined) update["email"] = email.toLowerCase();
 
     const [u] = await db.update(usersTable).set(update).where(eq(usersTable.id, id)).returning();
     if (!u) { res.status(404).json({ error: "Not found" }); return; }
