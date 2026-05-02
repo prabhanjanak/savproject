@@ -34,6 +34,11 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
 
+// Redirect root to the admin panel
+app.get("/", (_req, res) => {
+  res.redirect(301, "/admin");
+});
+
 // Serve the fellowship-exam SPA under /admin.
 // API routes mounted above at /api take priority.
 const examDist = path.join(
