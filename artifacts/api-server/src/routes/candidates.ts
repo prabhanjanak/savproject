@@ -130,8 +130,21 @@ router.get("/candidates", requireAuth, requireRole("super_admin", "program_admin
   }
 
   const units = await db.select().from(unitsTable);
+  const allPrefs = await db.select().from(candidatePreferencesTable);
+  const allSpecs = await db.select().from(specialitiesTable);
+  const allDocs = await db.select().from(documentsTable);
+
   const out = candidates.map((c) => {
     const unit = c.unitId ? units.find((u) => u.id === c.unitId) : null;
+    const prefs = allPrefs
+      .filter((p) => p.candidateId === c.id)
+      .sort((a, b) => a.preferenceOrder - b.preferenceOrder);
+    const specializations = prefs
+      .map((p) => allSpecs.find((s) => s.id === p.specialityId)?.name ?? "")
+      .filter(Boolean);
+    const documents = allDocs
+      .filter((d) => d.candidateId === c.id)
+      .map((d) => ({ id: d.id, docType: d.docType, fileName: d.fileName, fileUrl: d.fileUrl }));
     return {
       id: c.id,
       candidateCode: c.candidateCode,
@@ -141,6 +154,8 @@ router.get("/candidates", requireAuth, requireRole("super_admin", "program_admin
       unitId: c.unitId,
       unitName: unit?.name ?? null,
       status: c.status,
+      specializations,
+      documents,
       mcqScore: null,
       psychometricScore: null,
       interviewScore: null,

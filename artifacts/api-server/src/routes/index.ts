@@ -17,6 +17,7 @@ import doctorsRouter from "./doctors";
 import rankingsRouter from "./rankings";
 import allocationsRouter from "./allocations";
 import dashboardRouter from "./dashboard";
+import importExcelRouter from "./import-excel";
 
 const router: IRouter = Router();
 
@@ -38,5 +39,6 @@ router.use(doctorsRouter);
 router.use(rankingsRouter);
 router.use(allocationsRouter);
 router.use(dashboardRouter);
+router.use(importExcelRouter);
 
 export default router;
