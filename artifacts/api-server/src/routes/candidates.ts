@@ -215,6 +215,18 @@ router.post("/candidates", requireAuth, requireRole("super_admin", "program_admi
   res.json({ id: c.id, candidateCode: c.candidateCode, fullName: c.fullName, email: c.email, phone: c.phone, unitId: c.unitId, unitName: null, status: c.status });
 });
 
+// CEC or admin: update MCQ / psychometric scores
+router.patch("/candidates/:candidateId/marks", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
+  const id = Number(req.params["candidateId"]);
+  const { mcqScore, psychometricScore } = req.body as { mcqScore?: number | null; psychometricScore?: number | null };
+  const update: Record<string, unknown> = {};
+  if (mcqScore !== undefined) update["mcqScore"] = mcqScore;
+  if (psychometricScore !== undefined) update["psychometricScore"] = psychometricScore;
+  const [updated] = await db.update(candidatesTable).set(update).where(eq(candidatesTable.id, id)).returning();
+  if (!updated) { res.status(404).json({ error: "Not found" }); return; }
+  res.json({ id: updated.id, mcqScore: updated.mcqScore, psychometricScore: updated.psychometricScore });
+});
+
 router.get("/candidates/:candidateId", requireAuth, async (req, res) => {
   const id = Number(req.params["candidateId"]);
   const [c] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, id));

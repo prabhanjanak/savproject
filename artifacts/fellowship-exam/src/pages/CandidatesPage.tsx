@@ -9,30 +9,19 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, UserPlus, Eye, FolderOpen, ExternalLink, Upload, Filter } from "lucide-react";
+import { Search, UserPlus, Eye, FolderOpen, ExternalLink, Upload, Filter, ClipboardEdit } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface CandidateDocument {
-  id: number;
-  docType: string;
-  fileName: string;
-  fileUrl: string | null;
+  id: number; docType: string; fileName: string; fileUrl: string | null;
 }
 
 interface Candidate {
-  id: number;
-  candidateCode: string;
-  fullName: string;
-  email: string;
-  phone: string | null;
-  status: string;
-  unitId: number | null;
-  unitName?: string | null;
-  gender?: string | null;
-  qualification?: string | null;
-  specializations: string[];
-  documents: CandidateDocument[];
-  createdAt?: string;
+  id: number; candidateCode: string; fullName: string; email: string;
+  phone: string | null; status: string; unitId: number | null; unitName?: string | null;
+  gender?: string | null; qualification?: string | null;
+  specializations: string[]; documents: CandidateDocument[]; createdAt?: string;
+  mcqScore?: number | null; psychometricScore?: number | null;
 }
 
 const statusColors: Record<string, string> = {
@@ -45,10 +34,7 @@ const statusColors: Record<string, string> = {
 };
 
 const DOC_LABELS: Record<string, string> = {
-  LOR1: "LOR 1",
-  LOR2: "LOR 2",
-  PAYMENT: "Payment Proof",
-  PHOTO: "Passport Photo",
+  LOR1: "LOR 1", LOR2: "LOR 2", PAYMENT: "Payment Proof", PHOTO: "Passport Photo",
 };
 
 const SPEC_COLORS: Record<string, string> = {
@@ -62,6 +48,71 @@ const SPEC_COLORS: Record<string, string> = {
   "Vitreo Retina": "bg-rose-100 text-rose-800",
 };
 
+function ScoreDialog({ candidate, open, onClose }: { candidate: Candidate | null; open: boolean; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [mcq, setMcq] = useState(candidate?.mcqScore != null ? String(candidate.mcqScore) : "");
+  const [psycho, setPsycho] = useState(candidate?.psychometricScore != null ? String(candidate.psychometricScore) : "");
+
+  const saveMutation = useMutation({
+    mutationFn: (data: { mcqScore?: number | null; psychometricScore?: number | null }) =>
+      api.patch(`/candidates/${candidate!.id}/marks`, data),
+    onSuccess: () => {
+      toast({ title: "Scores saved" });
+      qc.invalidateQueries({ queryKey: ["candidates"] });
+      onClose();
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const handleSave = () => {
+    saveMutation.mutate({
+      mcqScore: mcq !== "" ? Number(mcq) : null,
+      psychometricScore: psycho !== "" ? Number(psycho) : null,
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <ClipboardEdit className="h-4 w-4" /> Enter Marks — {candidate?.fullName}
+          </DialogTitle>
+        </DialogHeader>
+        <p className="text-xs text-muted-foreground">{candidate?.candidateCode}</p>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>MCQ Score <span className="text-muted-foreground text-xs">(0–100)</span></Label>
+            <Input
+              type="number" min={0} max={100} step={0.01}
+              value={mcq} onChange={(e) => setMcq(e.target.value)}
+              placeholder="e.g. 72.5"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Psychometric Score <span className="text-muted-foreground text-xs">(0–100)</span></Label>
+            <Input
+              type="number" min={0} max={100} step={0.01}
+              value={psycho} onChange={(e) => setPsycho(e.target.value)}
+              placeholder="e.g. 65"
+            />
+          </div>
+          <p className="text-xs text-muted-foreground bg-blue-50 border border-blue-200 rounded p-2">
+            Interview scores are submitted separately by the panel doctors.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={saveMutation.isPending} onClick={handleSave}>
+            {saveMutation.isPending ? "Saving…" : "Save Marks"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function CandidatesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -72,6 +123,7 @@ export default function CandidatesPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [viewCandidate, setViewCandidate] = useState<Candidate | null>(null);
   const [docsCandidate, setDocsCandidate] = useState<Candidate | null>(null);
+  const [scoreCandidate, setScoreCandidate] = useState<Candidate | null>(null);
   const [importLoading, setImportLoading] = useState(false);
 
   const [form, setForm] = useState({
@@ -104,28 +156,17 @@ export default function CandidatesPage() {
   const handleImportExcel = async () => {
     setImportLoading(true);
     try {
-      const result = await api.post<{
-        success: boolean; totalRowsInExcel: number; uniqueCandidates: number;
-        inserted: number; updated: number; skipped: number;
-      }>("/import/excel", {});
-      toast({
-        title: "Import complete",
-        description: `${result.inserted} new, ${result.updated} updated from ${result.uniqueCandidates} unique candidates (${result.totalRowsInExcel} rows in Excel)`,
-      });
+      const result = await api.post<{ success: boolean; totalRowsInExcel: number; uniqueCandidates: number; inserted: number; updated: number; skipped: number }>("/import/excel", {});
+      toast({ title: "Import complete", description: `${result.inserted} new, ${result.updated} updated from ${result.uniqueCandidates} unique candidates` });
       qc.invalidateQueries({ queryKey: ["candidates"] });
     } catch (e) {
       toast({ title: "Import failed", description: (e as Error).message, variant: "destructive" });
-    } finally {
-      setImportLoading(false);
-    }
+    } finally { setImportLoading(false); }
   };
 
-  // Collect all unique specializations for the filter
   const allSpecs = Array.from(new Set(candidates.flatMap((c) => c.specializations))).sort();
-
   const filtered = candidates.filter((c) => {
-    const matchSearch =
-      c.fullName.toLowerCase().includes(search.toLowerCase()) ||
+    const matchSearch = c.fullName.toLowerCase().includes(search.toLowerCase()) ||
       c.candidateCode.toLowerCase().includes(search.toLowerCase()) ||
       c.email.toLowerCase().includes(search.toLowerCase());
     const matchSpec = specFilter === "all" || c.specializations.includes(specFilter);
@@ -135,27 +176,20 @@ export default function CandidatesPage() {
 
   const canManage = user?.role === "super_admin" || user?.role === "program_admin";
   const isSuperAdmin = user?.role === "super_admin";
+  const isCEC = user?.role === "central_exam_coordinator";
+  const canEnterScores = canManage || isCEC;
 
   return (
     <div className="p-6 space-y-5">
-      {/* Header */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold">Candidates</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">
-            {filtered.length} of {candidates.length} candidates
-          </p>
+          <p className="text-muted-foreground text-sm mt-0.5">{filtered.length} of {candidates.length} candidates</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           {isSuperAdmin && (
-            <Button
-              variant="outline"
-              className="gap-2"
-              onClick={handleImportExcel}
-              disabled={importLoading}
-            >
-              <Upload className="h-4 w-4" />
-              {importLoading ? "Importing…" : "Import from Excel"}
+            <Button variant="outline" className="gap-2" onClick={handleImportExcel} disabled={importLoading}>
+              <Upload className="h-4 w-4" />{importLoading ? "Importing…" : "Import from Excel"}
             </Button>
           )}
           {canManage && (
@@ -166,16 +200,10 @@ export default function CandidatesPage() {
         </div>
       </div>
 
-      {/* Filters */}
       <div className="flex gap-2 flex-wrap">
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search by name, code, or email…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
+          <Input placeholder="Search by name, code, or email…" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
         </div>
         <Select value={specFilter} onValueChange={setSpecFilter}>
           <SelectTrigger className="w-52">
@@ -184,15 +212,11 @@ export default function CandidatesPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All specializations</SelectItem>
-            {allSpecs.map((s) => (
-              <SelectItem key={s} value={s}>{s}</SelectItem>
-            ))}
+            {allSpecs.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-44">
-            <SelectValue placeholder="All statuses" />
-          </SelectTrigger>
+          <SelectTrigger className="w-44"><SelectValue placeholder="All statuses" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {["pending", "approved", "rejected", "interview_completed", "waitlisted", "allocated"].map((s) => (
@@ -202,7 +226,6 @@ export default function CandidatesPage() {
         </Select>
       </div>
 
-      {/* Table */}
       {isLoading ? (
         <div className="text-center py-12 text-muted-foreground">Loading candidates…</div>
       ) : filtered.length === 0 ? (
@@ -218,6 +241,8 @@ export default function CandidatesPage() {
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Email / Phone</th>
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Specialization(s)</th>
+                    {canEnterScores && <th className="text-center px-3 py-3 font-medium text-muted-foreground">MCQ</th>}
+                    {canEnterScores && <th className="text-center px-3 py-3 font-medium text-muted-foreground">Psycho</th>}
                     <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
                     <th className="text-right px-4 py-3 font-medium text-muted-foreground">Actions</th>
                   </tr>
@@ -235,27 +260,31 @@ export default function CandidatesPage() {
                         <div className="flex flex-wrap gap-1">
                           {c.specializations.length === 0 ? (
                             <span className="text-xs text-muted-foreground">—</span>
-                          ) : (
-                            c.specializations.map((s) => (
-                              <span
-                                key={s}
-                                className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-medium ${SPEC_COLORS[s] ?? "bg-gray-100 text-gray-700"}`}
-                              >
-                                {s}
-                              </span>
-                            ))
-                          )}
+                          ) : c.specializations.map((s) => (
+                            <span key={s} className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-medium ${SPEC_COLORS[s] ?? "bg-gray-100 text-gray-700"}`}>{s}</span>
+                          ))}
                         </div>
                       </td>
+                      {canEnterScores && (
+                        <td className="px-3 py-3 text-center">
+                          {c.mcqScore != null
+                            ? <span className="font-semibold text-primary">{c.mcqScore}</span>
+                            : <span className="text-muted-foreground text-xs">—</span>
+                          }
+                        </td>
+                      )}
+                      {canEnterScores && (
+                        <td className="px-3 py-3 text-center">
+                          {c.psychometricScore != null
+                            ? <span className="font-semibold text-primary">{c.psychometricScore}</span>
+                            : <span className="text-muted-foreground text-xs">—</span>
+                          }
+                        </td>
+                      )}
                       <td className="px-4 py-3">
                         {canManage ? (
-                          <Select
-                            value={c.status}
-                            onValueChange={(v) => updateStatus.mutate({ id: c.id, status: v })}
-                          >
-                            <SelectTrigger className="h-7 w-40 text-xs">
-                              <SelectValue />
-                            </SelectTrigger>
+                          <Select value={c.status} onValueChange={(v) => updateStatus.mutate({ id: c.id, status: v })}>
+                            <SelectTrigger className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
                             <SelectContent>
                               {["pending", "approved", "rejected", "interview_completed", "waitlisted", "allocated"].map((s) => (
                                 <SelectItem key={s} value={s}>{s.replace(/_/g, " ")}</SelectItem>
@@ -270,16 +299,14 @@ export default function CandidatesPage() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-1">
+                          {canEnterScores && (
+                            <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={() => setScoreCandidate(c)} title="Enter MCQ / Psychometric marks">
+                              <ClipboardEdit className="h-3.5 w-3.5" /> Marks
+                            </Button>
+                          )}
                           {c.documents.length > 0 && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-7 gap-1 text-xs"
-                              onClick={() => setDocsCandidate(c)}
-                              title="View Google Drive documents"
-                            >
-                              <FolderOpen className="h-3.5 w-3.5" />
-                              Docs
+                            <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={() => setDocsCandidate(c)}>
+                              <FolderOpen className="h-3.5 w-3.5" /> Docs
                             </Button>
                           )}
                           <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setViewCandidate(c)}>
@@ -296,45 +323,30 @@ export default function CandidatesPage() {
         </Card>
       )}
 
+      {/* Score Entry Dialog */}
+      <ScoreDialog candidate={scoreCandidate} open={!!scoreCandidate} onClose={() => setScoreCandidate(null)} />
+
       {/* Documents Dialog */}
       <Dialog open={!!docsCandidate} onOpenChange={() => setDocsCandidate(null)}>
         <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <FolderOpen className="h-4 w-4" />
-              Documents — {docsCandidate?.fullName}
-            </DialogTitle>
-          </DialogHeader>
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><FolderOpen className="h-4 w-4" />Documents — {docsCandidate?.fullName}</DialogTitle></DialogHeader>
           {docsCandidate && (
             <div className="space-y-2">
               {docsCandidate.documents.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-4">No documents uploaded</p>
-              ) : (
-                docsCandidate.documents.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className="flex items-center justify-between p-3 rounded-lg border bg-muted/30"
-                  >
-                    <div>
-                      <p className="text-sm font-medium">{DOC_LABELS[doc.docType] ?? doc.docType}</p>
-                      <p className="text-xs text-muted-foreground truncate max-w-60">{doc.fileName}</p>
-                    </div>
-                    {doc.fileUrl ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="gap-1 text-xs shrink-0"
-                        onClick={() => window.open(doc.fileUrl!, "_blank")}
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        Open
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">No link</span>
-                    )}
+              ) : docsCandidate.documents.map((doc) => (
+                <div key={doc.id} className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                  <div>
+                    <p className="text-sm font-medium">{DOC_LABELS[doc.docType] ?? doc.docType}</p>
+                    <p className="text-xs text-muted-foreground truncate max-w-60">{doc.fileName}</p>
                   </div>
-                ))
-              )}
+                  {doc.fileUrl ? (
+                    <Button size="sm" variant="outline" className="gap-1 text-xs shrink-0" onClick={() => window.open(doc.fileUrl!, "_blank")}>
+                      <ExternalLink className="h-3 w-3" /> Open
+                    </Button>
+                  ) : <span className="text-xs text-muted-foreground">No link</span>}
+                </div>
+              ))}
             </div>
           )}
         </DialogContent>
@@ -355,11 +367,7 @@ export default function CandidatesPage() {
             ].map(({ field, label, placeholder }) => (
               <div key={field} className="space-y-1">
                 <Label>{label}</Label>
-                <Input
-                  placeholder={placeholder}
-                  value={form[field as keyof typeof form]}
-                  onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))}
-                />
+                <Input placeholder={placeholder} value={form[field as keyof typeof form]} onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))} />
               </div>
             ))}
             <div className="space-y-1">
@@ -397,6 +405,8 @@ export default function CandidatesPage() {
                 ["Gender", viewCandidate.gender ?? "—"],
                 ["Qualification", viewCandidate.qualification ?? "—"],
                 ["Status", viewCandidate.status.replace(/_/g, " ")],
+                ["MCQ Score", viewCandidate.mcqScore != null ? String(viewCandidate.mcqScore) : "—"],
+                ["Psychometric Score", viewCandidate.psychometricScore != null ? String(viewCandidate.psychometricScore) : "—"],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between border-b pb-2 last:border-0">
                   <span className="font-medium text-muted-foreground">{k}</span>
@@ -408,35 +418,7 @@ export default function CandidatesPage() {
                   <span className="font-medium text-muted-foreground block mb-1.5">Specialization(s)</span>
                   <div className="flex flex-wrap gap-1">
                     {viewCandidate.specializations.map((s) => (
-                      <span
-                        key={s}
-                        className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${SPEC_COLORS[s] ?? "bg-gray-100 text-gray-700"}`}
-                      >
-                        {s}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {viewCandidate.documents.length > 0 && (
-                <div>
-                  <span className="font-medium text-muted-foreground block mb-1.5">Documents</span>
-                  <div className="space-y-1.5">
-                    {viewCandidate.documents.map((doc) => (
-                      <div key={doc.id} className="flex items-center justify-between">
-                        <span className="text-xs">{DOC_LABELS[doc.docType] ?? doc.docType}</span>
-                        {doc.fileUrl ? (
-                          <Button
-                            size="sm"
-                            variant="link"
-                            className="h-auto p-0 text-xs gap-1"
-                            onClick={() => window.open(doc.fileUrl!, "_blank")}
-                          >
-                            <ExternalLink className="h-3 w-3" />
-                            Open in Drive
-                          </Button>
-                        ) : <span className="text-xs text-muted-foreground">—</span>}
-                      </div>
+                      <span key={s} className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${SPEC_COLORS[s] ?? "bg-gray-100 text-gray-700"}`}>{s}</span>
                     ))}
                   </div>
                 </div>

@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import AppSidebar from "@/components/AppSidebar";
+import { PageTransition } from "@/components/PageTransition";
 import LoginPage from "@/pages/LoginPage";
 import ForcePasswordResetPage from "@/pages/ForcePasswordResetPage";
 import DashboardPage from "@/pages/DashboardPage";
@@ -50,20 +51,22 @@ function AppRouter() {
     <div className="flex min-h-screen bg-background">
       <AppSidebar />
       <main className="flex-1 overflow-y-auto">
-        <Switch>
-          <Route path="/" component={DashboardPage} />
-          <Route path="/programs" component={ProgramsPage} />
-          <Route path="/users" component={UsersPage} />
-          <Route path="/candidates" component={CandidatesPage} />
-          <Route path="/exams" component={ExamsPage} />
-          <Route path="/interviews" component={InterviewsPage} />
-          <Route path="/rankings" component={RankingsPage} />
-          <Route path="/allocations" component={AllocationsPage} />
-          <Route path="/application-forms" component={ApplicationFormsPage} />
-          <Route path="/profile" component={ProfilePage} />
-          <Route path="/results" component={ResultsPage} />
-          <Route component={NotFound} />
-        </Switch>
+        <PageTransition>
+          <Switch>
+            <Route path="/" component={DashboardPage} />
+            <Route path="/programs" component={ProgramsPage} />
+            <Route path="/users" component={UsersPage} />
+            <Route path="/candidates" component={CandidatesPage} />
+            <Route path="/exams" component={ExamsPage} />
+            <Route path="/interviews" component={InterviewsPage} />
+            <Route path="/rankings" component={RankingsPage} />
+            <Route path="/allocations" component={AllocationsPage} />
+            <Route path="/application-forms" component={ApplicationFormsPage} />
+            <Route path="/profile" component={ProfilePage} />
+            <Route path="/results" component={ResultsPage} />
+            <Route component={NotFound} />
+          </Switch>
+        </PageTransition>
       </main>
     </div>
   );

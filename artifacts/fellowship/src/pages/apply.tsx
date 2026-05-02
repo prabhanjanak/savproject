@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams } from "wouter";
 import logoUrl from "@assets/seh_sav_logo_1777703794142.jpg";
+import ParticleBackground from "@/components/ParticleBackground";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -236,8 +237,9 @@ export default function ApplyPage() {
   const progress = ((step + 1) / STEPS.length) * 100;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#0b1f3a] to-[#1a3a6b]">
-      <div className="max-w-3xl mx-auto px-4 py-8">
+    <div className="min-h-screen relative overflow-hidden bg-gradient-to-br from-[#0b1f3a] to-[#1a3a6b]">
+      <ParticleBackground count={65} color="255, 122, 0" connectionColor="255, 159, 67" maxDistance={135} />
+      <div className="relative z-10 max-w-3xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
           <img src={logoUrl} alt="SAV" className="h-16 w-auto rounded-xl bg-white p-2 shadow-lg" />

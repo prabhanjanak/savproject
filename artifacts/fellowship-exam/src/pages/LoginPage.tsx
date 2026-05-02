@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loader2, Eye, EyeOff, HelpCircle, PhoneCall } from "lucide-react";
+import ParticleCanvas from "@/components/ParticleCanvas";
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -32,17 +33,20 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4">
-      <div className="w-full max-w-md space-y-6">
+    <div className="min-h-screen relative flex items-center justify-center p-4 overflow-hidden bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a]">
+      {/* Particles */}
+      <ParticleCanvas count={70} color="255, 122, 0" connectionColor="255, 159, 67" maxDistance={130} />
+
+      <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="text-center space-y-3">
           <img src={logoUrl} alt="Sankara Eye Foundation" className="h-20 w-auto mx-auto rounded-xl shadow-lg object-contain bg-white p-2" />
           <div>
-            <h1 className="text-2xl font-bold text-white">Sankara Academy of Vision</h1>
+            <h1 className="text-2xl font-bold text-white drop-shadow">Sankara Academy of Vision</h1>
             <p className="text-sm text-blue-200 mt-1">Fellowship Exam Management System</p>
           </div>
         </div>
 
-        <Card className="border-0 shadow-2xl">
+        <Card className="border-0 shadow-2xl backdrop-blur-sm bg-card/95">
           <CardHeader className="pb-4">
             <h2 className="text-lg font-semibold text-center text-foreground">Sign In</h2>
             <p className="text-xs text-center text-muted-foreground">Only @sankaraeye.com accounts are permitted</p>

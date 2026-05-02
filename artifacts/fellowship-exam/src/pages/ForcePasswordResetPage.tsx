@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Loader2, KeyRound, Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import ParticleCanvas from "@/components/ParticleCanvas";
 
 export default function ForcePasswordResetPage() {
   const { user, refreshUser, logout } = useAuth();
@@ -40,8 +41,9 @@ export default function ForcePasswordResetPage() {
 
   if (done) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4">
-        <Card className="w-full max-w-md border-0 shadow-2xl">
+      <div className="min-h-screen relative flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4 overflow-hidden">
+        <ParticleCanvas count={50} color="34, 197, 94" connectionColor="34, 197, 94" maxDistance={120} />
+        <Card className="relative z-10 w-full max-w-md border-0 shadow-2xl backdrop-blur-sm bg-card/95">
           <CardContent className="flex flex-col items-center py-12 text-center gap-4">
             <div className="h-16 w-16 rounded-full bg-green-100 flex items-center justify-center">
               <CheckCircle2 className="h-9 w-9 text-green-600" />
@@ -56,17 +58,19 @@ export default function ForcePasswordResetPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4">
-      <div className="w-full max-w-md space-y-6">
+    <div className="min-h-screen relative flex items-center justify-center bg-gradient-to-br from-[#0b1f3a] via-[#112d54] to-[#0b1f3a] p-4 overflow-hidden">
+      <ParticleCanvas count={70} color="255, 122, 0" connectionColor="255, 159, 67" maxDistance={130} />
+
+      <div className="relative z-10 w-full max-w-md space-y-6">
         <div className="text-center space-y-3">
           <img src={logoUrl} alt="SAV" className="h-20 w-auto mx-auto rounded-xl shadow-lg object-contain bg-white p-2" />
           <div>
-            <h1 className="text-2xl font-bold text-white">Sankara Academy of Vision</h1>
+            <h1 className="text-2xl font-bold text-white drop-shadow">Sankara Academy of Vision</h1>
             <p className="text-sm text-blue-200 mt-1">Fellowship Exam Management System</p>
           </div>
         </div>
 
-        <Card className="border-0 shadow-2xl">
+        <Card className="border-0 shadow-2xl backdrop-blur-sm bg-card/95">
           <CardHeader className="pb-2 text-center">
             <div className="flex justify-center mb-2">
               <div className="h-12 w-12 rounded-full bg-orange-100 flex items-center justify-center">
@@ -120,7 +124,7 @@ export default function ForcePasswordResetPage() {
                 {newPw && (
                   <div className="flex gap-1 mt-1">
                     {[newPw.length >= 8, /[A-Z]/.test(newPw), /[0-9]/.test(newPw), /[^A-Za-z0-9]/.test(newPw)].map((ok, i) => (
-                      <div key={i} className={`h-1 flex-1 rounded-full ${ok ? "bg-green-500" : "bg-muted"}`} />
+                      <div key={i} className={`h-1 flex-1 rounded-full transition-colors ${ok ? "bg-green-500" : "bg-muted"}`} />
                     ))}
                   </div>
                 )}
