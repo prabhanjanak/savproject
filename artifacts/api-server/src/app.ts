@@ -34,18 +34,18 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use("/api", router);
 
-// Serve the fellowship-exam SPA for /admin/* routes.
-// In development the Vite dev server handles this separately; here we serve
-// the pre-built static output so that hard-refreshes work in production.
+// Serve the fellowship-exam SPA at root.
+// API routes mounted above at /api take priority; everything else gets the SPA.
 const examDist = path.join(
   fileURLToPath(new URL(".", import.meta.url)),
   "../../fellowship-exam/dist/public",
 );
 if (fs.existsSync(examDist)) {
-  // Static assets (JS/CSS/images)
-  app.use("/admin", express.static(examDist, { index: false }));
-  // SPA fallback — every /admin/* path that isn't a static file gets index.html
-  app.use("/admin", (_req, res) => {
+  // Static assets (JS/CSS/images/fonts)
+  app.use(express.static(examDist, { index: false }));
+  // SPA fallback — any non-API path that has no matching static file serves index.html
+  app.use((req, res, next) => {
+    if (req.path.startsWith("/api")) return next();
     res.sendFile(path.join(examDist, "index.html"));
   });
 }

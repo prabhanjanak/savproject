@@ -57,11 +57,6 @@ export default defineConfig({
       strict: true,
     },
     proxy: {
-      "/admin/api": {
-        target: "http://localhost:8080",
-        changeOrigin: true,
-        rewrite: (path: string) => path.replace(/^\/admin/, ""),
-      },
       "/api": {
         target: "http://localhost:8080",
         changeOrigin: true,
