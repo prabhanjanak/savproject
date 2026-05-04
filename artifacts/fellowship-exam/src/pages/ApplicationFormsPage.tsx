@@ -14,9 +14,48 @@ import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import {
   Plus, Link2, Copy, Check, Eye, Users, Clock, ChevronRight, ArrowLeft, ExternalLink,
-  FileCheck, FileX, Loader2, Trash2, Download,
+  FileCheck, FileX, Loader2, Trash2, Download, CreditCard,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+
+function DocValue({ label, url }: { label: string; url: string | null }) {
+  if (!url) {
+    return <span className="text-xs text-muted-foreground">Not provided</span>;
+  }
+
+  // Razorpay payment reference (stored as "razorpay:{id}")
+  if (url.startsWith("razorpay:")) {
+    const refId = url.slice("razorpay:".length);
+    const isReal = refId.startsWith("pay_");
+    return isReal ? (
+      <a
+        href={`https://dashboard.razorpay.com/app/payments/${refId}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 text-xs font-mono text-primary underline underline-offset-2"
+      >
+        <CreditCard className="h-3 w-3" /> {refId}
+      </a>
+    ) : (
+      <Badge variant="outline" className="text-xs font-mono gap-1">
+        <CreditCard className="h-3 w-3" /> {refId}
+      </Badge>
+    );
+  }
+
+  // Real HTTP/HTTPS URL — show "Open" button
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    return (
+      <Button size="sm" variant="outline" className="gap-1 text-xs h-7"
+        onClick={() => window.open(url, "_blank")}>
+        <ExternalLink className="h-3 w-3" /> Open
+      </Button>
+    );
+  }
+
+  // Plain text fallback
+  return <span className="text-xs font-mono text-right max-w-48 truncate">{url}</span>;
+}
 
 interface ApplicationForm {
   id: number; token: string; programId: number; programName: string | null;
@@ -210,14 +249,9 @@ export default function ApplicationFormsPage() {
                 { label: "Payment Reference", url: viewedSub.paymentUrl },
                 { label: "Passport Photo", url: viewedSub.photoUrl },
               ].map(({ label, url }) => (
-                <div key={label} className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">{label}</span>
-                  {url ? (
-                    <Button size="sm" variant="outline" className="gap-1 text-xs h-7"
-                      onClick={() => window.open(url, "_blank")}>
-                      <ExternalLink className="h-3 w-3" /> Open
-                    </Button>
-                  ) : <span className="text-xs text-muted-foreground">Not provided</span>}
+                <div key={label} className="flex items-center justify-between text-sm gap-2">
+                  <span className="text-muted-foreground flex-shrink-0">{label}</span>
+                  <DocValue label={label} url={url} />
                 </div>
               ))}
             </CardContent>
