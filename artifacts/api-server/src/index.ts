@@ -52,11 +52,14 @@ async function runStartupFixes() {
       currency TEXT NOT NULL DEFAULT 'INR',
       description TEXT NOT NULL DEFAULT 'Fellowship Application Fee',
       mode TEXT NOT NULL DEFAULT 'test',
+      upi_id TEXT,
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  // Migration: add upi_id column if missing (for existing tables)
+  await db.execute(sql`ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS upi_id TEXT`);
 
   // Fix 1: correct old placeholder email → canonical super admin email + password
   const [oldEmail] = await db.select().from(usersTable).where(eq(usersTable.email, "admin@sankaraeye.com"));

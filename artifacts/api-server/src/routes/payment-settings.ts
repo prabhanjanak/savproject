@@ -40,6 +40,7 @@ router.post(
         isActive?: boolean;
       };
 
+    const { upiId } = req.body as { upiId?: string };
     const [setting] = await db.insert(paymentSettingsTable).values({
       programId: programId ?? null,
       razorpayKeyId: razorpayKeyId ?? null,
@@ -48,6 +49,7 @@ router.post(
       currency: currency ?? "INR",
       description: description ?? "Fellowship Application Fee",
       mode: mode ?? "test",
+      upiId: upiId ?? null,
       isActive: isActive ?? true,
     }).returning();
 
@@ -72,6 +74,7 @@ router.patch(
     if (body["currency"] !== undefined) update["currency"] = body["currency"];
     if (body["description"] !== undefined) update["description"] = body["description"];
     if (body["mode"] !== undefined) update["mode"] = body["mode"];
+    if (body["upiId"] !== undefined) update["upiId"] = body["upiId"] ?? null;
     if (body["isActive"] !== undefined) update["isActive"] = body["isActive"];
 
     const [updated] = await db.update(paymentSettingsTable).set(update).where(eq(paymentSettingsTable.id, id)).returning();
@@ -114,6 +117,7 @@ router.get("/payment-settings/active", async (req, res) => {
     currency: setting.currency,
     description: setting.description,
     mode: setting.mode,
+    upiId: setting.upiId ?? undefined,
   });
 });
 

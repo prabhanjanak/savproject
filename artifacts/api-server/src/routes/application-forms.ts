@@ -297,6 +297,7 @@ router.get("/apply/:token/payment-config", async (req, res) => {
     currency: setting.currency,
     description: setting.description,
     mode: setting.mode,
+    upiId: setting.upiId ?? undefined,
   });
 });
 

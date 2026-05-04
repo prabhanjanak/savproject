@@ -76,6 +76,7 @@
   },
   "dependencies": {
     "@types/three": "^0.184.0",
+    "react-qr-code": "^2.0.21",
     "three": "^0.184.0",
     "vanta": "^0.5.24"
   }

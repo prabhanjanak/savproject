@@ -12,8 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
   CreditCard, Plus, Pencil, Trash2, Building2, Eye, EyeOff, Copy, Check,
-  IndianRupee, Zap, AlertCircle, CheckCircle2,
+  IndianRupee, Zap, AlertCircle, CheckCircle2, Smartphone,
 } from "lucide-react";
+import QRCode from "react-qr-code";
 import { useToast } from "@/hooks/use-toast";
 
 interface Program { id: number; name: string; }
@@ -23,6 +24,7 @@ interface PaymentSetting {
   programName: string | null;
   razorpayKeyId: string | null;
   razorpayKeySecret: string | null;
+  upiId: string | null;
   amount: number;
   amountRs: number;
   currency: string;
@@ -35,12 +37,18 @@ const BLANK: Omit<PaymentSetting, "id" | "programName" | "amount"> = {
   programId: null,
   razorpayKeyId: "",
   razorpayKeySecret: "",
+  upiId: "",
   amountRs: 2750,
   currency: "INR",
   description: "Fellowship Application Fee",
   mode: "test",
   isActive: true,
 };
+
+function buildUpiUrl(upiId: string, amount: number, name: string, note: string) {
+  const params = new URLSearchParams({ pa: upiId, pn: name, am: String(amount), cu: "INR", tn: note });
+  return `upi://pay?${params.toString()}`;
+}
 
 export default function PaymentsPage() {
   const { user } = useAuth();
@@ -103,6 +111,7 @@ export default function PaymentsPage() {
       programId: s.programId,
       razorpayKeyId: s.razorpayKeyId ?? "",
       razorpayKeySecret: s.razorpayKeySecret ?? "",
+      upiId: s.upiId ?? "",
       amountRs: s.amountRs,
       currency: s.currency,
       description: s.description,
@@ -239,6 +248,11 @@ export default function PaymentsPage() {
                               </Button>
                             </div>
                           )}
+                          {s.upiId && (
+                            <Badge variant="outline" className="border-green-300 text-green-700 gap-1 text-xs">
+                              <Smartphone className="h-3 w-3" /> UPI: {s.upiId}
+                            </Badge>
+                          )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
@@ -347,6 +361,32 @@ export default function PaymentsPage() {
                 onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                 placeholder="Fellowship Application Fee"
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>UPI ID</Label>
+              <div className="relative">
+                <Smartphone className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  value={form.upiId ?? ""}
+                  onChange={(e) => setForm((f) => ({ ...f, upiId: e.target.value }))}
+                  placeholder="sankaraeye@hdfcbank"
+                  className="pl-8 font-mono text-sm"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">Used to generate a scannable UPI QR code on the payment page</p>
+              {form.upiId && (
+                <div className="flex flex-col items-center gap-2 mt-2 p-3 bg-muted/30 rounded-lg border">
+                  <p className="text-xs text-muted-foreground font-medium">QR Preview</p>
+                  <div className="bg-white p-2 rounded">
+                    <QRCode
+                      value={buildUpiUrl(form.upiId, (form.amountRs ?? 2750), "Sankara Academy of Vision", "Fellowship Application Fee")}
+                      size={120}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">{form.upiId} · ₹{form.amountRs?.toLocaleString("en-IN")}</p>
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">

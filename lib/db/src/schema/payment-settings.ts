@@ -9,6 +9,7 @@ export const paymentSettingsTable = pgTable("payment_settings", {
   currency: text("currency").notNull().default("INR"),
   description: text("description").notNull().default("Fellowship Application Fee"),
   mode: text("mode").notNull().default("test"),
+  upiId: text("upi_id"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),

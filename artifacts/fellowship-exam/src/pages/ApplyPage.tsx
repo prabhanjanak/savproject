@@ -8,7 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, CheckCircle2, AlertCircle, ChevronRight, ChevronLeft, CreditCard, User, GraduationCap, BookOpen, Shield, Info, Building2 } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, ChevronRight, ChevronLeft, CreditCard, User, GraduationCap, BookOpen, Shield, Info, Building2, Smartphone } from "lucide-react";
+import QRCode from "react-qr-code";
 
 declare global {
   interface Window {
@@ -30,6 +31,13 @@ interface PaymentConfig {
   keyId?: string;
   amount: number;
   currency: string;
+  description?: string;
+  upiId?: string;
+}
+
+function buildUpiUrl(upiId: string, amount: number, name: string, note: string) {
+  const params = new URLSearchParams({ pa: upiId, pn: name, am: String(amount), cu: "INR", tn: note });
+  return `upi://pay?${params.toString()}`;
 }
 
 const API = "/api";
@@ -161,7 +169,7 @@ export default function ApplyPage({ token }: { token: string }) {
           amount: paymentConfig.amount,
           currency: paymentConfig.currency,
           name: "Sankara Academy of Vision",
-          description: "Fellowship Application Fee",
+          description: paymentConfig.description ?? "Fellowship Application Fee",
           handler: (resp: { razorpay_payment_id: string }) => {
             setPaymentId(resp.razorpay_payment_id);
             setPaymentDone(true);
@@ -170,6 +178,8 @@ export default function ApplyPage({ token }: { token: string }) {
           modal: { ondismiss: () => setPaying(false) },
           prefill: { name: form.fullName, email: form.email, contact: form.phone },
           theme: { color: "#ff7a00" },
+          method: { upi: true, card: true, netbanking: true, wallet: true, upi_intent: true },
+          config: { display: { blocks: { utib: { name: "Pay via UPI", instruments: [{ method: "upi" }] } }, sequence: ["block.utib"], preferences: { show_default_blocks: true } } },
         });
         rzp.open();
         return;
@@ -557,6 +567,49 @@ export default function ApplyPage({ token }: { token: string }) {
                 </p>
               </CardContent>
             </Card>
+
+            {/* UPI QR Code */}
+            {paymentConfig?.upiId && (
+              <Card className="border-green-200 bg-green-50/40">
+                <CardHeader className="pb-2 pt-4 px-4">
+                  <CardTitle className="text-sm font-bold text-green-800 flex items-center gap-2">
+                    <Smartphone className="h-4 w-4 shrink-0" /> Pay via UPI / QR Code
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4">
+                  <div className="flex flex-col sm:flex-row items-center gap-4">
+                    <div className="bg-white p-3 rounded-lg border border-green-200 shadow-sm flex-shrink-0">
+                      <QRCode
+                        value={buildUpiUrl(
+                          paymentConfig.upiId,
+                          (paymentConfig.amount ?? 275000) / 100,
+                          "Sankara Academy of Vision",
+                          paymentConfig.description ?? "Fellowship Application Fee"
+                        )}
+                        size={150}
+                      />
+                    </div>
+                    <div className="space-y-2 text-sm text-center sm:text-left">
+                      <p className="font-semibold text-green-900">Scan with any UPI app</p>
+                      <div className="flex flex-wrap gap-1.5 justify-center sm:justify-start">
+                        {["Google Pay", "PhonePe", "Paytm", "BHIM"].map((app) => (
+                          <Badge key={app} variant="outline" className="text-xs border-green-300 text-green-700">{app}</Badge>
+                        ))}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        UPI ID: <span className="font-mono font-semibold text-foreground">{paymentConfig.upiId}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Amount: <span className="font-bold text-primary text-sm">₹{((paymentConfig.amount ?? 275000) / 100).toLocaleString("en-IN")}</span>
+                      </p>
+                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-1.5">
+                        After scanning, take a screenshot of the payment confirmation and upload it below.
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             <Card>
               <CardHeader><CardTitle className="text-base flex items-center gap-2"><CreditCard className="h-4 w-4" /> Application Fee Payment</CardTitle></CardHeader>
