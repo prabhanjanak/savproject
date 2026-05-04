@@ -23,6 +23,7 @@ import UnitsPage from "@/pages/UnitsPage";
 import SeatMatrixPage from "@/pages/SeatMatrixPage";
 import PaymentsPage from "@/pages/PaymentsPage";
 import ApplyPage from "@/pages/ApplyPage";
+import DisplayPage from "@/pages/DisplayPage";
 import NotFound from "@/pages/not-found";
 import { Loader2 } from "lucide-react";
 
@@ -70,6 +71,7 @@ function AppRouter() {
             <Route path="/payments" component={PaymentsPage} />
             <Route path="/profile" component={ProfilePage} />
             <Route path="/results" component={ResultsPage} />
+            <Route path="/display" component={DisplayPage} />
             <Route component={NotFound} />
           </Switch>
         </PageTransition>

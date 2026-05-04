@@ -44,6 +44,7 @@ React + Vite + TypeScript admin portal at `/admin`. Express.js API at `artifacts
 | `unit_coordinator` | Candidates in their unit only |
 | `doctor` | Interview assignments + submit scores |
 | `student` | Exam portal (artifacts/fellowship) |
+| `display_operator` | Waiting Hall display only (/display) |
 
 ### Auth Flow
 - JWT stored in `localStorage` as `fellowship_token`
@@ -54,7 +55,7 @@ React + Vite + TypeScript admin portal at `/admin`. Express.js API at `artifacts
 - `POST /auth/admin-reset-password` — super_admin resets any user's password (sets force reset)
 
 ### Seed Credentials
-- `admin@sankaraeye.com` / `Admin@2026` — super_admin (no force reset)
+- `saravanan@sankaraeye.com` / `Saravanan@2026` — super_admin (canonical, no force reset)
 - `coordinator@sankaraeye.com` / `Welcome@123` — central_exam_coordinator (force reset)
 - `doctor@sankaraeye.com` / `Welcome@123` — doctor (force reset)
 - `student@sankaraeye.com` / `Welcome@123` — student (force reset)
@@ -78,6 +79,38 @@ React + Vite + TypeScript admin portal at `/admin`. Express.js API at `artifacts
 - `POST /interviews/assign` — assign candidate to doctor
 - `DELETE /interviews/assign/:id` — remove assignment
 - `GET /interviews/scores` — all scores with candidate/doctor names
+- `PATCH /candidates/:id/marks` — save MCQ/psychometric scores; optional `panelId` adds candidate to panel queue
+
+### Panel Management (interview_panels, interview_panel_members, panel_queue tables)
+- `GET /panels` — all panels with members array
+- `POST /panels` — create panel `{ name, roomNumber }`
+- `PATCH /panels/:id` — update `{ name?, roomNumber?, isActive? }`
+- `DELETE /panels/:id` — delete panel
+- `POST /panels/:id/members` — add doctor `{ doctorId, isMain? }`
+- `DELETE /panels/:id/members/:doctorId` — remove doctor
+- `GET /panels/:id/queue` — queue entries for panel
+- `POST /panels/:id/queue` — add candidate `{ candidateId }`
+- `PATCH /panels/:id/queue/:candidateId` — update status `{ status: waiting|in_progress|done }`
+- `DELETE /panels/:id/queue/:candidateId` — remove from queue
+- `GET /display/live` — TV display data: all panels with current + next queue
+
+### Email Notifications
+- `artifacts/api-server/src/lib/email.ts` — nodemailer service
+- Env vars: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
+- Gracefully skips if SMTP vars not set
+- Wired into `POST /application-forms/:id/approve` — sends approval email
+
+### Display / Waiting Hall
+- Route `/display` — TV-friendly dark page for waiting hall, no sidebar
+- Auto-refreshes every 5s; shows each panel's current candidate + next 3 in queue
+- Accessible to `display_operator` role (sidebar shows "Waiting Hall" link)
+- API: `GET /display/live` — public endpoint
+
+### UI Improvements
+- SeatMatrixPage: programs shown as pill tabs (auto-selects first); no dropdown
+- AllocationsPage: programs shown as pill tabs (auto-selects first); includes seat availability summary table
+- InterviewsPage: default tab is "Interview Panels" with full CRUD + queue management
+- CandidatesPage marks dialog: optional panel assignment dropdown
 
 ---
 

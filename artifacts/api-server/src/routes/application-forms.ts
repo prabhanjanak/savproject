@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { db, applicationFormsTable, applicationSubmissionsTable, programsTable, candidatesTable, candidatePreferencesTable, specialitiesTable, paymentSettingsTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middleware/auth";
 import * as XLSX from "xlsx";
+import { sendApplicationApprovalEmail } from "../lib/email";
 
 const router: Router = Router();
 
@@ -262,6 +263,16 @@ router.post(
     }
 
     await db.update(applicationSubmissionsTable).set({ status: "approved", reviewedAt: new Date() }).where(eq(applicationSubmissionsTable.id, id));
+
+    // Send approval email
+    const prog = await db.select().from(programsTable).where(eq(programsTable.id, programId));
+    sendApplicationApprovalEmail({
+      toEmail: sub.email,
+      toName: sub.fullName,
+      candidateCode: candidate!.candidateCode,
+      programName: prog[0]?.name ?? "Fellowship Program",
+      formTitle: form[0]?.title ?? "Application",
+    }).catch((e: Error) => console.warn("[email] failed:", e.message));
 
     res.json({ message: "Candidate created", candidateId: candidate!.id });
   }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -6,12 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
   Loader2, RefreshCw, Download, Calendar, MapPin, Pencil, Check, X as XIcon,
-  Plus, Trash2, Grid3x3, ChevronDown, Info,
+  Plus, Trash2, Grid3x3, Info,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -52,6 +51,13 @@ export default function SeatMatrixPage() {
     queryKey: ["programs"],
     queryFn: () => api.get<Program[]>("/programs"),
   });
+
+  // Auto-select first program when programs load
+  useEffect(() => {
+    if (programs.length > 0 && !selectedProgramId) {
+      setSelectedProgramId(programs[0]!.id);
+    }
+  }, [programs, selectedProgramId]);
 
   const selectedProgram = programs.find((p) => p.id === selectedProgramId) ?? null;
 
@@ -174,47 +180,31 @@ export default function SeatMatrixPage() {
         <p className="text-muted-foreground text-sm mt-0.5">View and manage fellowship seat allocations per program</p>
       </div>
 
-      {/* Program Selector */}
-      <Card>
-        <CardContent className="py-4">
-          <div className="flex items-center gap-4 flex-wrap">
-            <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground whitespace-nowrap">
-              <ChevronDown className="h-4 w-4" /> Select Program
-            </div>
-            <div className="flex-1 min-w-[260px] max-w-sm">
-              <Select
-                value={selectedProgramId ? String(selectedProgramId) : ""}
-                onValueChange={(v) => { setSelectedProgramId(Number(v)); setEditingCell(null); }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose a fellowship program…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {programs.map((p) => (
-                    <SelectItem key={p.id} value={String(p.id)}>
-                      {p.name}
-                      <span className="ml-2 text-xs text-muted-foreground">{p.academicYear}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {selectedProgram && (
-              <Badge variant="outline" className="text-xs">{selectedProgram.code} · {selectedProgram.academicYear}</Badge>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      {/* Program Tabs */}
+      {programs.length > 1 && (
+        <div className="flex gap-1.5 flex-wrap border-b pb-3">
+          {programs.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => { setSelectedProgramId(p.id); setEditingCell(null); }}
+              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                selectedProgramId === p.id
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:bg-muted/80"
+              }`}
+            >
+              {p.name}
+              <span className="ml-1.5 text-xs opacity-70">{p.academicYear}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
-      {/* No program selected */}
-      {!selectedProgramId && (
+      {programs.length === 0 && (
         <Card className="border-dashed">
           <CardContent className="py-16 text-center space-y-2">
             <Grid3x3 className="h-10 w-10 mx-auto text-muted-foreground/40" />
-            <p className="text-muted-foreground font-medium">Select a program above to view or manage its seat matrix</p>
-            {programs.length === 0 && (
-              <p className="text-xs text-muted-foreground">No programs found. Create a program first from the Programs page.</p>
-            )}
+            <p className="text-muted-foreground font-medium">No programs found. Create a program first from the Programs page.</p>
           </CardContent>
         </Card>
       )}

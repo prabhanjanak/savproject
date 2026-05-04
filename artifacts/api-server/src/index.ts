@@ -79,6 +79,46 @@ async function runStartupFixes() {
   // Migration: custom answers on application_submissions
   await db.execute(sql`ALTER TABLE application_submissions ADD COLUMN IF NOT EXISTS custom_answers JSONB DEFAULT '{}'::jsonb`);
 
+  // Migration: add display_operator role to enum (must run outside transaction - best-effort)
+  try { await db.execute(sql`ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'display_operator'`); } catch (_) { /* already exists */ }
+
+  // Migration: interview_panels table
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS interview_panels (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      room_number TEXT NOT NULL,
+      program_id INTEGER REFERENCES programs(id),
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  // Migration: interview_panel_members table
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS interview_panel_members (
+      id SERIAL PRIMARY KEY,
+      panel_id INTEGER NOT NULL REFERENCES interview_panels(id) ON DELETE CASCADE,
+      doctor_id INTEGER NOT NULL REFERENCES users(id),
+      is_main BOOLEAN NOT NULL DEFAULT FALSE,
+      UNIQUE(panel_id, doctor_id)
+    )
+  `);
+
+  // Migration: panel_queue table
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS panel_queue (
+      id SERIAL PRIMARY KEY,
+      panel_id INTEGER NOT NULL REFERENCES interview_panels(id) ON DELETE CASCADE,
+      candidate_id INTEGER NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+      queue_position INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'waiting',
+      called_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(panel_id, candidate_id)
+    )
+  `);
+
   // Fix 1: correct old placeholder email → canonical super admin email + password
   const [oldEmail] = await db.select().from(usersTable).where(eq(usersTable.email, "admin@sankaraeye.com"));
   if (oldEmail) {

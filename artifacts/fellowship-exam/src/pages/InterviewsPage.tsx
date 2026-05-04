@@ -9,7 +9,11 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Stethoscope, UserPlus, Trash2, Search, Star, Activity, RadioTower } from "lucide-react";
+import {
+  Stethoscope, UserPlus, Trash2, Star, Activity, RadioTower,
+  LayoutGrid, Plus, Settings, Users, ArrowRight, CheckCircle2,
+  Clock, DoorOpen, UserCheck, X,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface DoctorRow {
@@ -18,9 +22,7 @@ interface DoctorRow {
   assignments: { id: number; candidateId: number; candidateName: string; candidateCode: string; scheduledAt: string | null; status: string; score: number | null; }[];
 }
 
-interface Candidate {
-  id: number; candidateCode: string; fullName: string; status: string;
-}
+interface Candidate { id: number; candidateCode: string; fullName: string; status: string; }
 
 interface ScoreEntry {
   id: number; candidateId: number; candidateName: string; candidateCode: string;
@@ -41,6 +43,19 @@ interface PanelEntry {
   updatedAt: string;
 }
 
+interface PanelMember { doctorId: number; doctorName: string; doctorEmail: string; isMain: boolean; }
+interface Panel {
+  id: number; name: string; roomNumber: string; programId: number | null;
+  isActive: boolean; createdAt: string; members: PanelMember[];
+}
+
+interface QueueEntry {
+  id: number; panelId: number; candidateId: number; candidateName: string; candidateCode: string;
+  queuePosition: number; status: string; calledAt: string | null; createdAt: string;
+}
+
+interface DoctorUser { id: number; fullName: string; email: string; role: string; }
+
 export default function InterviewsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -56,7 +71,6 @@ export default function InterviewsPage() {
 
 /* ─── Doctor View ─── */
 function DoctorView({ toast, qc }: { toast: ReturnType<typeof import("@/hooks/use-toast").useToast>["toast"]; qc: ReturnType<typeof useQueryClient> }) {
-  const { user } = useAuth();
   const [scoreOpen, setScoreOpen] = useState<DoctorAssignment | null>(null);
   const [score, setScore] = useState("");
   const [remarks, setRemarks] = useState("");
@@ -66,15 +80,18 @@ function DoctorView({ toast, qc }: { toast: ReturnType<typeof import("@/hooks/us
     queryFn: () => api.get<DoctorAssignment[]>("/interviews/assignments"),
   });
 
-  const { data: myStatus } = useQuery<{ isEngaged: boolean; currentCandidateId: number | null; currentCandidateName: string | null; currentCandidateCode: string | null }>({
+  const { data: myStatus } = useQuery<{
+    isEngaged: boolean; currentCandidateId: number | null;
+    currentCandidateName: string | null; currentCandidateCode: string | null;
+    panelName: string | null; roomNumber: string | null;
+  }>({
     queryKey: ["panel-my-status"],
     queryFn: () => api.get("/panel/my-status"),
     refetchInterval: 5000,
   });
 
   const toggleStatus = useMutation({
-    mutationFn: (body: { isEngaged: boolean; candidateId?: number | null }) =>
-      api.patch("/panel/status", body),
+    mutationFn: (body: { isEngaged: boolean; candidateId?: number | null }) => api.patch("/panel/status", body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["panel-my-status"] }); },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
@@ -90,26 +107,26 @@ function DoctorView({ toast, qc }: { toast: ReturnType<typeof import("@/hooks/us
 
   return (
     <div className="p-6 space-y-6">
-      {/* Live status toggle */}
       <Card className={`border-2 ${isEngaged ? "border-red-400 bg-red-50/50 dark:bg-red-950/20" : "border-green-400 bg-green-50/50 dark:bg-green-950/20"}`}>
-        <CardContent className="flex items-center justify-between py-4">
+        <CardContent className="flex items-center justify-between py-4 flex-wrap gap-3">
           <div className="flex items-center gap-3">
             <div className={`h-3 w-3 rounded-full animate-pulse ${isEngaged ? "bg-red-500" : "bg-green-500"}`} />
             <div>
               <p className={`font-semibold ${isEngaged ? "text-red-700 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}>
                 {isEngaged ? "Engaged — Interview in Progress" : "Free — Available"}
               </p>
+              {myStatus?.panelName && (
+                <p className="text-xs text-muted-foreground mt-0.5">Panel: <strong>{myStatus.panelName}</strong> · Room {myStatus.roomNumber}</p>
+              )}
               {isEngaged && myStatus?.currentCandidateName && (
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Current candidate: <strong>{myStatus.currentCandidateName}</strong> ({myStatus.currentCandidateCode})
+                  Candidate: <strong>{myStatus.currentCandidateName}</strong> ({myStatus.currentCandidateCode})
                 </p>
               )}
             </div>
           </div>
           <Button
-            variant={isEngaged ? "destructive" : "default"}
-            size="sm"
-            className="gap-2"
+            variant={isEngaged ? "destructive" : "default"} size="sm" className="gap-2"
             disabled={toggleStatus.isPending}
             onClick={() => toggleStatus.mutate({ isEngaged: !isEngaged, candidateId: isEngaged ? null : undefined })}
           >
@@ -191,8 +208,7 @@ function DoctorView({ toast, qc }: { toast: ReturnType<typeof import("@/hooks/us
 
 /* ─── Admin / CEC View ─── */
 function AdminView({ toast, qc, isCEC }: { toast: ReturnType<typeof import("@/hooks/use-toast").useToast>["toast"]; qc: ReturnType<typeof useQueryClient>; isCEC: boolean }) {
-  const defaultTab = isCEC ? "live" : "panel";
-  const [activeTab, setActiveTab] = useState<"live" | "panel" | "scores">(defaultTab);
+  const [activeTab, setActiveTab] = useState<"panels" | "live" | "panel" | "scores">("panels");
   const [assignDoctorId, setAssignDoctorId] = useState<number | null>(null);
   const [assignCandidateId, setAssignCandidateId] = useState("");
   const [assignScheduled, setAssignScheduled] = useState("");
@@ -242,12 +258,13 @@ function AdminView({ toast, qc, isCEC }: { toast: ReturnType<typeof import("@/ho
 
   const engagedCount = livePanel.filter((d) => d.isEngaged).length;
   const freeCount = livePanel.filter((d) => !d.isEngaged).length;
+  const _ = isCEC; // suppress unused warning
 
   const tabs = [
-    ...(isCEC ? [{ key: "live" as const, label: "Live Panel", icon: Activity }] : []),
-    { key: "panel" as const, label: "Doctor Panel", icon: Stethoscope },
+    { key: "panels" as const, label: "Interview Panels", icon: LayoutGrid },
+    { key: "live" as const, label: "Live Status", icon: Activity },
+    { key: "panel" as const, label: "Assignments", icon: Stethoscope },
     { key: "scores" as const, label: `Scores (${scores.length})`, icon: Star },
-    ...(!isCEC ? [{ key: "live" as const, label: "Live Panel", icon: Activity }] : []),
   ];
 
   return (
@@ -268,7 +285,12 @@ function AdminView({ toast, qc, isCEC }: { toast: ReturnType<typeof import("@/ho
         </div>
       </div>
 
-      {/* ── LIVE PANEL ── */}
+      {/* ── INTERVIEW PANELS ── */}
+      {activeTab === "panels" && (
+        <PanelsTab toast={toast} qc={qc} candidates={candidates} />
+      )}
+
+      {/* ── LIVE STATUS ── */}
       {activeTab === "live" && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -285,7 +307,6 @@ function AdminView({ toast, qc, isCEC }: { toast: ReturnType<typeof import("@/ho
               </CardContent>
             </Card>
           </div>
-
           {liveLoading ? (
             <div className="text-center py-12 text-muted-foreground">Loading panel…</div>
           ) : livePanel.length === 0 ? (
@@ -305,21 +326,12 @@ function AdminView({ toast, qc, isCEC }: { toast: ReturnType<typeof import("@/ho
                         {d.isEngaged ? "Engaged" : "Free"}
                       </div>
                     </div>
-                    {d.isEngaged && d.currentCandidateName ? (
+                    {d.isEngaged && d.currentCandidateName && (
                       <div className="rounded-lg bg-background/70 border p-2.5 space-y-1">
                         <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Current Candidate</p>
                         <p className="text-sm font-semibold">{d.currentCandidateName}</p>
                         {d.currentCandidateCode && <p className="text-xs font-mono text-muted-foreground">{d.currentCandidateCode}</p>}
-                        {d.engagedSince && (
-                          <p className="text-[11px] text-muted-foreground">
-                            Since {new Date(d.engagedSince).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
-                          </p>
-                        )}
                       </div>
-                    ) : !d.isEngaged ? (
-                      <p className="text-xs text-green-600 dark:text-green-400">Ready for next candidate</p>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">Interview in progress</p>
                     )}
                   </CardContent>
                 </Card>
@@ -330,7 +342,7 @@ function AdminView({ toast, qc, isCEC }: { toast: ReturnType<typeof import("@/ho
         </div>
       )}
 
-      {/* ── DOCTOR PANEL ── */}
+      {/* ── DOCTOR ASSIGNMENTS ── */}
       {activeTab === "panel" && (
         <>
           {doctorsLoading ? (
@@ -440,30 +452,431 @@ function AdminView({ toast, qc, isCEC }: { toast: ReturnType<typeof import("@/ho
           <div className="space-y-3">
             <div className="space-y-1.5">
               <Label>Search Candidate</Label>
-              <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /><Input placeholder="Name or code…" value={candidateSearch} onChange={(e) => setCandidateSearch(e.target.value)} className="pl-9" /></div>
+              <Input placeholder="Name or code…" value={candidateSearch} onChange={(e) => setCandidateSearch(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Select Candidate <span className="text-red-500">*</span></Label>
+              <Label>Select Candidate</Label>
               <Select value={assignCandidateId} onValueChange={setAssignCandidateId}>
-                <SelectTrigger><SelectValue placeholder="Select candidate" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder="Pick a candidate…" /></SelectTrigger>
                 <SelectContent>
-                  {filteredCandidates.slice(0, 50).map((c) => (
-                    <SelectItem key={c.id} value={String(c.id)}>{c.fullName} <span className="text-muted-foreground text-xs ml-1">({c.candidateCode})</span></SelectItem>
+                  {filteredCandidates.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)}>{c.fullName} · {c.candidateCode}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Scheduled Date & Time (optional)</Label>
+              <Label>Scheduled Time (optional)</Label>
               <Input type="datetime-local" value={assignScheduled} onChange={(e) => setAssignScheduled(e.target.value)} />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAssignDoctorId(null)}>Cancel</Button>
-            <Button disabled={!assignCandidateId || assignMutation.isPending} onClick={() => assignDoctorId && assignMutation.mutate({ doctorId: assignDoctorId, candidateId: Number(assignCandidateId), scheduledAt: assignScheduled || undefined })}>
+            <Button variant="outline" onClick={() => { setAssignDoctorId(null); setAssignCandidateId(""); }}>Cancel</Button>
+            <Button disabled={!assignCandidateId || assignMutation.isPending}
+              onClick={() => assignDoctorId && assignMutation.mutate({ doctorId: assignDoctorId, candidateId: Number(assignCandidateId), scheduledAt: assignScheduled || undefined })}>
               {assignMutation.isPending ? "Assigning…" : "Assign"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/* ─── Panels Tab ─── */
+function PanelsTab({ toast, qc, candidates }: {
+  toast: ReturnType<typeof import("@/hooks/use-toast").useToast>["toast"];
+  qc: ReturnType<typeof useQueryClient>;
+  candidates: Candidate[];
+}) {
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createRoom, setCreateRoom] = useState("");
+  const [selectedPanelId, setSelectedPanelId] = useState<number | null>(null);
+  const [addMemberDoctorId, setAddMemberDoctorId] = useState("");
+  const [addCandidateId, setAddCandidateId] = useState("");
+  const [candSearch, setCandSearch] = useState("");
+  const [managePanel, setManagePanel] = useState<Panel | null>(null);
+
+  const { data: panels = [], isLoading } = useQuery<Panel[]>({
+    queryKey: ["panels"],
+    queryFn: () => api.get<Panel[]>("/panels"),
+    refetchInterval: 8000,
+  });
+
+  const { data: doctorUsers = [] } = useQuery<DoctorUser[]>({
+    queryKey: ["users"],
+    queryFn: () => api.get<DoctorUser[]>("/users"),
+    select: (u) => u.filter((x) => x.role === "doctor"),
+  });
+
+  const { data: panelQueue = [] } = useQuery<QueueEntry[]>({
+    queryKey: ["panel-queue", selectedPanelId],
+    queryFn: () => api.get<QueueEntry[]>(`/panels/${selectedPanelId}/queue`),
+    enabled: selectedPanelId !== null,
+    refetchInterval: 5000,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (body: { name: string; roomNumber: string }) => api.post<Panel>("/panels", body),
+    onSuccess: () => {
+      toast({ title: "Panel created" });
+      qc.invalidateQueries({ queryKey: ["panels"] });
+      setCreateOpen(false); setCreateName(""); setCreateRoom("");
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const deletePanelMutation = useMutation({
+    mutationFn: (id: number) => api.delete(`/panels/${id}`),
+    onSuccess: () => {
+      toast({ title: "Panel deleted" });
+      qc.invalidateQueries({ queryKey: ["panels"] });
+      setSelectedPanelId(null);
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const toggleActiveMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) => api.patch(`/panels/${id}`, { isActive }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["panels"] }); },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const addMemberMutation = useMutation({
+    mutationFn: ({ panelId, doctorId }: { panelId: number; doctorId: number }) =>
+      api.post(`/panels/${panelId}/members`, { doctorId }),
+    onSuccess: () => {
+      toast({ title: "Doctor added to panel" });
+      qc.invalidateQueries({ queryKey: ["panels"] });
+      setAddMemberDoctorId("");
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const removeMemberMutation = useMutation({
+    mutationFn: ({ panelId, doctorId }: { panelId: number; doctorId: number }) =>
+      api.delete(`/panels/${panelId}/members/${doctorId}`),
+    onSuccess: () => { toast({ title: "Doctor removed" }); qc.invalidateQueries({ queryKey: ["panels"] }); },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const addToQueueMutation = useMutation({
+    mutationFn: ({ panelId, candidateId }: { panelId: number; candidateId: number }) =>
+      api.post(`/panels/${panelId}/queue`, { candidateId }),
+    onSuccess: () => {
+      toast({ title: "Added to queue" });
+      qc.invalidateQueries({ queryKey: ["panel-queue", selectedPanelId] });
+      setAddCandidateId(""); setCandSearch("");
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const updateQueueMutation = useMutation({
+    mutationFn: ({ panelId, candidateId, status }: { panelId: number; candidateId: number; status: string }) =>
+      api.patch(`/panels/${panelId}/queue/${candidateId}`, { status }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["panel-queue", selectedPanelId] });
+      qc.invalidateQueries({ queryKey: ["display-live"] });
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const removeFromQueueMutation = useMutation({
+    mutationFn: ({ panelId, candidateId }: { panelId: number; candidateId: number }) =>
+      api.delete(`/panels/${panelId}/queue/${candidateId}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["panel-queue", selectedPanelId] }); },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  // Auto-select first panel
+  useEffect(() => {
+    if (panels.length > 0 && !selectedPanelId) {
+      setSelectedPanelId(panels[0]!.id);
+    }
+  }, [panels, selectedPanelId]);
+
+  const selectedPanel = panels.find((p) => p.id === selectedPanelId);
+  const filteredCandidates = candidates.filter((c) =>
+    !candSearch || c.fullName.toLowerCase().includes(candSearch.toLowerCase()) || c.candidateCode.toLowerCase().includes(candSearch.toLowerCase())
+  );
+
+  const currentCandidate = panelQueue.find((q) => q.status === "in_progress");
+  const waitingQueue = panelQueue.filter((q) => q.status === "waiting");
+  const doneQueue = panelQueue.filter((q) => q.status === "done");
+
+  if (isLoading) return <div className="text-center py-12 text-muted-foreground">Loading panels…</div>;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="text-sm text-muted-foreground">
+          <span className="font-semibold text-foreground">{panels.length}</span> panels ·{" "}
+          <span className="font-semibold text-emerald-600">{panels.filter((p) => p.isActive).length}</span> active
+        </div>
+        <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen(true)}>
+          <Plus className="h-4 w-4" /> Create Panel
+        </Button>
+      </div>
+
+      {panels.length === 0 ? (
+        <div className="rounded-xl border border-dashed p-16 text-center space-y-3">
+          <LayoutGrid className="h-12 w-12 mx-auto text-muted-foreground/40" />
+          <p className="text-muted-foreground font-medium">No interview panels yet</p>
+          <p className="text-xs text-muted-foreground">Create a panel to assign doctors and manage the interview queue</p>
+          <Button onClick={() => setCreateOpen(true)} className="gap-1.5"><Plus className="h-4 w-4" /> Create First Panel</Button>
+        </div>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-3">
+          {/* Panel list */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-1">Panels</p>
+            {panels.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => setSelectedPanelId(p.id)}
+                className={`w-full text-left rounded-lg border p-3 transition-all ${
+                  selectedPanelId === p.id
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:border-primary/40 bg-card"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-sm">{p.name}</p>
+                    <p className="text-xs text-muted-foreground">Room {p.roomNumber}</p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium ${p.isActive ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400" : "bg-muted text-muted-foreground"}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${p.isActive ? "bg-emerald-500" : "bg-gray-400"}`} />
+                      {p.isActive ? "Active" : "Inactive"}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">{p.members.length} doctors</span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {/* Panel detail */}
+          {selectedPanel && (
+            <div className="lg:col-span-2 space-y-4">
+              {/* Panel header */}
+              <Card>
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <DoorOpen className="h-4 w-4" /> Room {selectedPanel.roomNumber}
+                      <span className="text-base font-normal text-muted-foreground">— {selectedPanel.name}</span>
+                    </CardTitle>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button size="sm" variant="outline" className="h-7 gap-1 text-xs"
+                        onClick={() => toggleActiveMutation.mutate({ id: selectedPanel.id, isActive: !selectedPanel.isActive })}>
+                        {selectedPanel.isActive ? "Deactivate" : "Activate"}
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setManagePanel(selectedPanel)}>
+                        <Settings className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                        onClick={() => { if (window.confirm(`Delete panel "${selectedPanel.name}"?`)) deletePanelMutation.mutate(selectedPanel.id); }}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Panel Doctors</p>
+                  {selectedPanel.members.length === 0 ? (
+                    <p className="text-sm text-muted-foreground mb-2">No doctors assigned yet</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {selectedPanel.members.map((m) => (
+                        <div key={m.doctorId} className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted text-sm">
+                          <UserCheck className="h-3 w-3 text-primary" />
+                          <span className="font-medium text-xs">{m.doctorName}</span>
+                          {m.isMain && <Badge className="text-[9px] h-4 px-1">Main</Badge>}
+                          <button className="ml-1 text-muted-foreground hover:text-destructive transition-colors"
+                            onClick={() => removeMemberMutation.mutate({ panelId: selectedPanel.id, doctorId: m.doctorId })}>
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <Select value={addMemberDoctorId} onValueChange={setAddMemberDoctorId}>
+                      <SelectTrigger className="h-8 text-xs flex-1">
+                        <SelectValue placeholder="Add a doctor to this panel…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {doctorUsers
+                          .filter((d) => !selectedPanel.members.find((m) => m.doctorId === d.id))
+                          .map((d) => (
+                            <SelectItem key={d.id} value={String(d.id)} className="text-xs">{d.fullName}</SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                    <Button size="sm" className="h-8 gap-1 text-xs" disabled={!addMemberDoctorId || addMemberMutation.isPending}
+                      onClick={() => addMemberDoctorId && addMemberMutation.mutate({ panelId: selectedPanel.id, doctorId: Number(addMemberDoctorId) })}>
+                      <UserPlus className="h-3.5 w-3.5" /> Add
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Queue */}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm flex items-center justify-between">
+                    <span className="flex items-center gap-2"><Users className="h-4 w-4" /> Interview Queue</span>
+                    <Badge variant="secondary" className="text-xs">
+                      {waitingQueue.length} waiting · {doneQueue.length} done
+                    </Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {/* Currently in session */}
+                  {currentCandidate ? (
+                    <div className="rounded-lg border-2 border-blue-400 bg-blue-50 dark:bg-blue-950/30 p-3">
+                      <p className="text-[10px] font-semibold text-blue-500 uppercase tracking-wider mb-1">In Session</p>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-semibold">{currentCandidate.candidateName}</p>
+                          <p className="text-xs font-mono text-muted-foreground">{currentCandidate.candidateCode}</p>
+                          {currentCandidate.calledAt && (
+                            <p className="text-[10px] text-muted-foreground mt-0.5">
+                              Since {new Date(currentCandidate.calledAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
+                            </p>
+                          )}
+                        </div>
+                        <Button size="sm" variant="outline" className="h-7 gap-1 text-xs border-blue-300"
+                          onClick={() => updateQueueMutation.mutate({ panelId: selectedPanel.id, candidateId: currentCandidate.candidateId, status: "done" })}>
+                          <CheckCircle2 className="h-3 w-3" /> Done
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-dashed p-3 text-center text-sm text-muted-foreground">
+                      No active interview — call the next candidate below
+                    </div>
+                  )}
+
+                  {/* Waiting list */}
+                  {waitingQueue.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Waiting Queue</p>
+                      {waitingQueue.map((q, i) => (
+                        <div key={q.id} className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2">
+                          <div className="flex items-center gap-2.5">
+                            <span className="text-xs font-bold text-muted-foreground w-4">{i + 1}</span>
+                            <div>
+                              <p className="text-sm font-medium">{q.candidateName}</p>
+                              <p className="text-xs font-mono text-muted-foreground">{q.candidateCode}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {i === 0 && !currentCandidate && (
+                              <Button size="sm" className="h-7 gap-1 text-xs"
+                                onClick={() => updateQueueMutation.mutate({ panelId: selectedPanel.id, candidateId: q.candidateId, status: "in_progress" })}>
+                                <ArrowRight className="h-3 w-3" /> Call
+                              </Button>
+                            )}
+                            <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                              onClick={() => removeFromQueueMutation.mutate({ panelId: selectedPanel.id, candidateId: q.candidateId })}>
+                              <X className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Add to queue */}
+                  <div className="pt-2 border-t space-y-2">
+                    <p className="text-xs text-muted-foreground font-medium">Add candidate to queue</p>
+                    <Input
+                      placeholder="Search candidate by name or code…" value={candSearch}
+                      onChange={(e) => setCandSearch(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                    <div className="flex gap-2">
+                      <Select value={addCandidateId} onValueChange={setAddCandidateId}>
+                        <SelectTrigger className="h-8 text-xs flex-1"><SelectValue placeholder="Select candidate…" /></SelectTrigger>
+                        <SelectContent>
+                          {filteredCandidates
+                            .filter((c) => !panelQueue.find((q) => q.candidateId === c.id && q.status !== "done"))
+                            .map((c) => (
+                              <SelectItem key={c.id} value={String(c.id)} className="text-xs">{c.fullName} · {c.candidateCode}</SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                      <Button size="sm" className="h-8 text-xs gap-1" disabled={!addCandidateId || addToQueueMutation.isPending}
+                        onClick={() => addCandidateId && addToQueueMutation.mutate({ panelId: selectedPanel.id, candidateId: Number(addCandidateId) })}>
+                        <Plus className="h-3.5 w-3.5" /> Add
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Done */}
+                  {doneQueue.length > 0 && (
+                    <div className="pt-1">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">Completed Today ({doneQueue.length})</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {doneQueue.map((q) => (
+                          <span key={q.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs">
+                            <CheckCircle2 className="h-2.5 w-2.5" /> {q.candidateCode}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {waitingQueue.length === 0 && !currentCandidate && doneQueue.length === 0 && (
+                    <div className="text-center py-4 text-sm text-muted-foreground flex items-center justify-center gap-2">
+                      <Clock className="h-4 w-4" /> Queue is empty — add candidates above
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Create Panel Dialog */}
+      <Dialog open={createOpen} onOpenChange={(o) => { if (!o) { setCreateOpen(false); setCreateName(""); setCreateRoom(""); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Create Interview Panel</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Panel Name</Label>
+              <Input placeholder="e.g. Panel A, VR Panel…" value={createName} onChange={(e) => setCreateName(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Room Number / Name</Label>
+              <Input placeholder="e.g. Room 101, Conference Hall…" value={createRoom} onChange={(e) => setCreateRoom(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button disabled={!createName.trim() || !createRoom.trim() || createMutation.isPending}
+              onClick={() => createMutation.mutate({ name: createName.trim(), roomNumber: createRoom.trim() })}>
+              {createMutation.isPending ? "Creating…" : "Create Panel"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Panel Info Dialog */}
+      <Dialog open={managePanel !== null} onOpenChange={(o) => { if (!o) setManagePanel(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Panel Info — {managePanel?.name}</DialogTitle></DialogHeader>
+          <div className="space-y-3 text-sm">
+            <div className="flex justify-between border-b pb-2"><span className="text-muted-foreground">Room</span><span className="font-medium">{managePanel?.roomNumber}</span></div>
+            <div className="flex justify-between border-b pb-2"><span className="text-muted-foreground">Status</span><span className={managePanel?.isActive ? "text-emerald-600 font-medium" : "text-muted-foreground"}>{managePanel?.isActive ? "Active" : "Inactive"}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Doctors</span><span className="font-medium">{managePanel?.members.length}</span></div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setManagePanel(null)}>Close</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

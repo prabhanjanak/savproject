@@ -26,6 +26,7 @@ import {
   Grid3x3,
   Trophy,
   CreditCard,
+  Monitor,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -50,6 +51,7 @@ const navItems: NavItem[] = [
   { label: "Allocations",       href: "/allocations",        icon: Award,           roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
   { label: "Payments",          href: "/payments",           icon: CreditCard,      roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
   { label: "My Results",        href: "/results",            icon: FileText,        roles: ["student"] },
+  { label: "Waiting Hall",      href: "/display",            icon: Monitor,         roles: ["display_operator"] },
 ];
 
 const roleLabel: Record<string, string> = {
@@ -59,6 +61,7 @@ const roleLabel: Record<string, string> = {
   unit_coordinator:         "Unit Coordinator",
   doctor:                   "Doctor / Interviewer",
   student:                  "Candidate",
+  display_operator:         "Display Operator",
 };
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {

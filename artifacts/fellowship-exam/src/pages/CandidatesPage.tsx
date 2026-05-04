@@ -63,22 +63,34 @@ const SPEC_COLORS: Record<string, string> = {
   "Vitreo Retina": "bg-rose-100 text-rose-800",
 };
 
+interface Panel { id: number; name: string; roomNumber: string; isActive: boolean; }
+
 function ScoreDialog({ candidate, open, onClose }: { candidate: Candidate | null; open: boolean; onClose: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [mcq, setMcq] = useState(candidate?.mcqScore != null ? String(candidate.mcqScore) : "");
   const [psycho, setPsycho] = useState(candidate?.psychometricScore != null ? String(candidate.psychometricScore) : "");
+  const [panelId, setPanelId] = useState<string>("");
+
+  const { data: panels = [] } = useQuery<Panel[]>({
+    queryKey: ["panels"],
+    queryFn: () => api.get<Panel[]>("/panels"),
+    enabled: open,
+  });
 
   const saveMutation = useMutation({
-    mutationFn: (data: { mcqScore?: number | null; psychometricScore?: number | null }) =>
+    mutationFn: (data: { mcqScore?: number | null; psychometricScore?: number | null; panelId?: number | null }) =>
       api.patch(`/candidates/${candidate!.id}/marks`, data),
     onSuccess: () => {
-      toast({ title: "Scores saved" });
+      toast({ title: "Marks saved", description: panelId ? "Candidate added to panel queue" : undefined });
       qc.invalidateQueries({ queryKey: ["candidates"] });
+      qc.invalidateQueries({ queryKey: ["panels"] });
       onClose();
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
+
+  const activePanels = panels.filter((p) => p.isActive);
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -98,7 +110,28 @@ function ScoreDialog({ candidate, open, onClose }: { candidate: Candidate | null
             <Label>Psychometric Score <span className="text-muted-foreground text-xs">(0–100)</span></Label>
             <Input type="number" min={0} max={100} step={0.01} value={psycho} onChange={(e) => setPsycho(e.target.value)} placeholder="e.g. 65" />
           </div>
-          <p className="text-xs text-muted-foreground bg-blue-50 border border-blue-200 rounded p-2">
+          <div className="space-y-1.5">
+            <Label>Assign to Interview Panel <span className="text-muted-foreground text-xs">(optional)</span></Label>
+            <Select value={panelId} onValueChange={setPanelId}>
+              <SelectTrigger>
+                <SelectValue placeholder="— No panel assignment —" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">— No panel assignment —</SelectItem>
+                {activePanels.map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>
+                    Room {p.roomNumber} — {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {panelId && panelId !== "none" && (
+              <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                Candidate will be added to the waiting queue for this panel
+              </p>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded p-2">
             Interview scores are submitted separately by the panel doctors.
           </p>
         </div>
@@ -107,6 +140,7 @@ function ScoreDialog({ candidate, open, onClose }: { candidate: Candidate | null
           <Button disabled={saveMutation.isPending} onClick={() => saveMutation.mutate({
             mcqScore: mcq !== "" ? Number(mcq) : null,
             psychometricScore: psycho !== "" ? Number(psycho) : null,
+            panelId: panelId && panelId !== "none" ? Number(panelId) : null,
           })}>
             {saveMutation.isPending ? "Saving…" : "Save Marks"}
           </Button>

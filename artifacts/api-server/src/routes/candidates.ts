@@ -249,15 +249,29 @@ router.post("/candidates", requireAuth, requireRole("super_admin", "program_admi
   res.json({ id: c.id, candidateCode: c.candidateCode, fullName: c.fullName, email: c.email, phone: c.phone, unitId: c.unitId, unitName: null, status: c.status });
 });
 
-// CEC or admin: update MCQ / psychometric scores
+// CEC or admin: update MCQ / psychometric scores (+ optionally assign to panel queue)
 router.patch("/candidates/:candidateId/marks", requireAuth, requireRole("super_admin", "program_admin", "central_exam_coordinator"), async (req, res) => {
   const id = Number(req.params["candidateId"]);
-  const { mcqScore, psychometricScore } = req.body as { mcqScore?: number | null; psychometricScore?: number | null };
+  const { mcqScore, psychometricScore, panelId } = req.body as { mcqScore?: number | null; psychometricScore?: number | null; panelId?: number | null };
   const update: Record<string, unknown> = {};
   if (mcqScore !== undefined) update["mcqScore"] = mcqScore;
   if (psychometricScore !== undefined) update["psychometricScore"] = psychometricScore;
   const [updated] = await db.update(candidatesTable).set(update).where(eq(candidatesTable.id, id)).returning();
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
+
+  // Optionally add to panel queue
+  if (panelId) {
+    const [maxRow] = (await db.execute(sql`
+      SELECT COALESCE(MAX(queue_position), -1) as max_pos FROM panel_queue WHERE panel_id = ${panelId}
+    `)).rows as Array<Record<string, unknown>>;
+    const nextPos = Number(maxRow!["max_pos"]) + 1;
+    await db.execute(sql`
+      INSERT INTO panel_queue (panel_id, candidate_id, queue_position, status)
+      VALUES (${panelId}, ${id}, ${nextPos}, 'waiting')
+      ON CONFLICT (panel_id, candidate_id) DO NOTHING
+    `);
+  }
+
   res.json({ id: updated.id, mcqScore: updated.mcqScore, psychometricScore: updated.psychometricScore });
 });
 
