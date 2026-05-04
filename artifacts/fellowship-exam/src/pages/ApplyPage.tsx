@@ -34,6 +34,7 @@ interface FormInfo {
   programName: string | null;
   deadline: string | null;
   specialities: string[];
+  units: string[];
   customFields: CustomField[];
 }
 
@@ -389,8 +390,22 @@ export default function ApplyPage({ token }: { token: string }) {
                   {err("specialization")}
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Preferred Center</Label>
-                  <Input placeholder="e.g., Bangalore, Chennai" value={form.centerPreference} onChange={(e) => set("centerPreference", e.target.value)} />
+                  <Label>Preferred Center <span className="text-destructive">*</span></Label>
+                  <Select value={form.centerPreference} onValueChange={(v) => set("centerPreference", v)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select preferred location" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(formInfo?.units ?? [
+                        "Anand", "Bangalore", "Coimbatore", "Guntur", "Hyderabad",
+                        "Indore", "Jaipur", "Kanpur", "Krishnankoil", "Ludhiana",
+                        "Panvel", "Shimoga", "Varanasi",
+                      ]).map((u) => (
+                        <SelectItem key={u} value={u}>{u}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {err("centerPreference")}
                 </div>
                 <div className="sm:col-span-2 space-y-1.5">
                   <Label>Permanent Address</Label>

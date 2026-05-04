@@ -69,6 +69,15 @@ export default function SeatMatrixPage() {
     onError: (e: Error) => toast({ title: "Import failed", description: e.message, variant: "destructive" }),
   });
 
+  const seedMutation = useMutation({
+    mutationFn: () => api.post<{ success: boolean; specialities: number; units: number; total: number }>("/seat-matrix/seed", {}),
+    onSuccess: (data) => {
+      toast({ title: "Jul-26 matrix loaded", description: `${data.specialities} specialities × ${data.units} units — ${data.total} total seats` });
+      qc.invalidateQueries({ queryKey: ["seat-matrix"] });
+    },
+    onError: (e: Error) => toast({ title: "Seed failed", description: e.message, variant: "destructive" }),
+  });
+
   const editMutation = useMutation({
     mutationFn: ({ speciality, unit, totalSeats }: { speciality: string; unit: string; totalSeats: number }) =>
       api.patch(`/seat-matrix/${encodeURIComponent(speciality)}/${encodeURIComponent(unit)}`, { totalSeats }),
@@ -156,13 +165,22 @@ export default function SeatMatrixPage() {
       <div className="p-6 space-y-4">
         <h1 className="text-2xl font-bold">Seat Matrix</h1>
         <Card className="border-dashed">
-          <CardContent className="py-12 text-center space-y-3">
-            <p className="text-muted-foreground">Seat matrix not yet imported.</p>
+          <CardContent className="py-12 text-center space-y-4">
+            <p className="text-muted-foreground">Seat matrix not yet set up.</p>
             {canEdit && (
-              <Button onClick={() => importMutation.mutate()} disabled={importMutation.isPending}>
-                {importMutation.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Importing…</> : <><Download className="h-4 w-4 mr-2" />Import from Excel</>}
-              </Button>
+              <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                <Button onClick={() => seedMutation.mutate()} disabled={seedMutation.isPending} className="gap-2">
+                  {seedMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />Loading…</> : <><Plus className="h-4 w-4" />Load Jul-26 Data</>}
+                </Button>
+                <Button variant="outline" onClick={() => importMutation.mutate()} disabled={importMutation.isPending} className="gap-2">
+                  {importMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />Importing…</> : <><Download className="h-4 w-4" />Import from Excel</>}
+                </Button>
+              </div>
             )}
+            <p className="text-xs text-muted-foreground">
+              "Load Jul-26 Data" fills in the official Jul-26 seat matrix (8 specialities × 13 units, 66 seats).<br />
+              Or use "Import from Excel" if you have a Seat_Matrix_*.xlsx file in the project.
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -194,6 +212,9 @@ export default function SeatMatrixPage() {
               </Button>
               <Button variant="outline" size="sm" className="gap-2" onClick={() => setAddUnitOpen(true)}>
                 <Plus className="h-4 w-4" /> Add Unit
+              </Button>
+              <Button variant="outline" size="sm" className="gap-2" onClick={() => seedMutation.mutate()} disabled={seedMutation.isPending}>
+                {seedMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />Loading…</> : <><Plus className="h-4 w-4" />Load Jul-26 Data</>}
               </Button>
               <Button size="sm" className="gap-2" onClick={() => importMutation.mutate()} disabled={importMutation.isPending}>
                 {importMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />Importing…</> : <><Download className="h-4 w-4" />Import Excel</>}

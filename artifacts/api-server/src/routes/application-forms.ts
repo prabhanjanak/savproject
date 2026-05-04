@@ -277,16 +277,34 @@ router.get("/apply/:token", async (req, res) => {
   }
   const [program] = await db.select().from(programsTable).where(eq(programsTable.id, form.programId));
 
-  // Specialities for the dropdown — from seat_matrix_entries, fallback to canonical list
-  const DEFAULT_SPECIALITIES = [
+  const CANONICAL_SPECIALITIES = [
     "Cornea", "Glaucoma", "IOL Fellowship", "Medical Retina",
     "Oculoplasty", "Pediatric Ophthalmology", "Phaco Refractive", "Vitreo Retina",
   ];
-  const specResult = await db.execute(sql`SELECT DISTINCT speciality FROM seat_matrix_entries ORDER BY speciality`);
-  const dbSpecs = (specResult.rows as { speciality: string }[]).map((r) => r.speciality);
-  const specialities = dbSpecs.length > 0 ? dbSpecs : DEFAULT_SPECIALITIES;
+  const CANONICAL_UNITS = [
+    "Anand", "Bangalore", "Coimbatore", "Guntur", "Hyderabad",
+    "Indore", "Jaipur", "Kanpur", "Krishnankoil", "Ludhiana",
+    "Panvel", "Shimoga", "Varanasi",
+  ];
 
-  res.json({ ...form, programName: program?.name ?? null, specialities });
+  // Filter out garbage entries (date-like strings that snuck in from bad Excel import)
+  const specResult = await db.execute(sql`
+    SELECT DISTINCT speciality FROM seat_matrix_entries
+    WHERE speciality !~ '^[0-9]' AND speciality != 'Date'
+    ORDER BY speciality
+  `);
+  const dbSpecs = (specResult.rows as { speciality: string }[]).map((r) => r.speciality);
+  const specialities = dbSpecs.length > 0 ? dbSpecs : CANONICAL_SPECIALITIES;
+
+  const unitResult = await db.execute(sql`
+    SELECT DISTINCT unit_name FROM seat_matrix_entries
+    WHERE unit_name !~ '^[0-9]'
+    ORDER BY unit_name
+  `);
+  const dbUnits = (unitResult.rows as { unit_name: string }[]).map((r) => r.unit_name);
+  const units = dbUnits.length > 0 ? dbUnits : CANONICAL_UNITS;
+
+  res.json({ ...form, programName: program?.name ?? null, specialities, units, customFields: form.customFields ?? [] });
 });
 
 // Public: payment config — reads from payment_settings table

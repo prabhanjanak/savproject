@@ -311,6 +311,65 @@ router.delete(
   }
 );
 
+// POST /seat-matrix/seed — seed Jul-26 matrix from the official data
+router.post(
+  "/seat-matrix/seed",
+  requireAuth,
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
+  async (_req, res) => {
+    const UNITS = [
+      "Anand", "Bangalore", "Coimbatore", "Guntur", "Hyderabad",
+      "Indore", "Jaipur", "Kanpur", "Krishnankoil", "Ludhiana",
+      "Panvel", "Shimoga", "Varanasi",
+    ];
+
+    // Jul-26 fellowship seat matrix (verified: 66 total seats)
+    const MATRIX: Record<string, Record<string, number>> = {
+      "Cornea":                  { Bangalore:1, Coimbatore:1, Hyderabad:3, Jaipur:1, Shimoga:1 },
+      "Glaucoma":                { Bangalore:1, Coimbatore:1, Hyderabad:2, Jaipur:1 },
+      "IOL Fellowship":          { Anand:2, Bangalore:1, Coimbatore:2, Guntur:3, Hyderabad:4, Indore:2, Jaipur:2, Kanpur:2, Krishnankoil:4, Ludhiana:2, Panvel:1, Shimoga:3, Varanasi:3 },
+      "Medical Retina":          { Bangalore:1, Coimbatore:1, Hyderabad:3, Indore:1, Ludhiana:1 },
+      "Oculoplasty":             { Bangalore:1, Panvel:1, Varanasi:1 },
+      "Pediatric Ophthalmology": { Bangalore:1, Hyderabad:1, Ludhiana:1, Shimoga:1 },
+      "Phaco Refractive":        { Bangalore:1 },
+      "Vitreo Retina":           { Bangalore:3, Coimbatore:1, Hyderabad:2, Indore:1, Shimoga:1 },
+    };
+
+    // Clean up any garbage entries (date-like speciality names from bad Excel parse)
+    await db.execute(sql`
+      DELETE FROM seat_matrix_entries
+      WHERE speciality NOT IN (${sql.join(Object.keys(MATRIX).map((s) => sql`${s}`), sql`, `)})
+    `);
+
+    const [program] = await db.select().from(programsTable).limit(1);
+
+    for (const [speciality, unitSeats] of Object.entries(MATRIX)) {
+      for (const unit of UNITS) {
+        const totalSeats = unitSeats[unit] ?? 0;
+        await db.execute(sql`
+          INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
+          VALUES (${speciality}, ${unit}, ${totalSeats}, 0)
+          ON CONFLICT (speciality, unit_name) DO UPDATE
+            SET total_seats = ${totalSeats}, updated_at = NOW()
+        `);
+      }
+
+      // Update specialities table — delete existing entry with this name, then insert
+      if (program) {
+        const total = Object.values(unitSeats).reduce((a, b) => a + b, 0);
+        const code = speciality.replace(/[^A-Z]/gi, "").toUpperCase().slice(0, 4);
+        await db.execute(sql`DELETE FROM specialities WHERE name = ${speciality}`);
+        await db.execute(sql`
+          INSERT INTO specialities (program_id, name, code, seats)
+          VALUES (${program.id}, ${speciality}, ${code}, ${total})
+        `);
+      }
+    }
+
+    res.json({ success: true, specialities: Object.keys(MATRIX).length, units: UNITS.length, total: 66 });
+  }
+);
+
 // DELETE /seat-matrix/unit/:name — remove a unit column
 router.delete(
   "/seat-matrix/unit/:name",

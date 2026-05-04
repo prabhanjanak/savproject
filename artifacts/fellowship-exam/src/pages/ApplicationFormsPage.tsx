@@ -204,6 +204,7 @@ export default function ApplicationFormsPage() {
   const qc = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [createdForm, setCreatedForm] = useState<ApplicationForm | null>(null);
   const [editForm, setEditForm] = useState<ApplicationForm | null>(null);
   const [viewFormId, setViewFormId] = useState<number | null>(null);
   const [viewSubId, setViewSubId] = useState<number | null>(null);
@@ -231,12 +232,12 @@ export default function ApplicationFormsPage() {
   const createMutation = useMutation({
     mutationFn: (data: { programId: number; title: string; description?: string; deadline?: string; customFields: CustomField[] }) =>
       api.post<ApplicationForm>("/application-forms", data),
-    onSuccess: () => {
-      toast({ title: "Form created", description: "Share the link with candidates" });
+    onSuccess: (form) => {
       qc.invalidateQueries({ queryKey: ["application-forms"] });
       setCreateOpen(false);
       setCreateFormData({ programId: "", title: "", description: "", deadline: "" });
       setCreateCustomFields([]);
+      setCreatedForm(form);
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
@@ -781,6 +782,54 @@ export default function ApplicationFormsPage() {
             >
               {updateFormMutation.isPending ? "Saving…" : "Save Changes"}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Form Created Success Dialog */}
+      <Dialog open={createdForm !== null} onOpenChange={(o) => { if (!o) setCreatedForm(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400">
+              <Check className="h-5 w-5" /> Form Created Successfully
+            </DialogTitle>
+          </DialogHeader>
+          {createdForm && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Your application form <strong className="text-foreground">"{createdForm.title}"</strong> is ready. Share the link below with candidates.
+              </p>
+              <div className="space-y-2">
+                <Label className="text-xs text-muted-foreground">Application Form Link</Label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 text-xs bg-muted rounded-md px-3 py-2 break-all">
+                    {buildFormLink(createdForm.token)}
+                  </code>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 gap-1"
+                    onClick={() => {
+                      navigator.clipboard.writeText(buildFormLink(createdForm.token));
+                      toast({ title: "Link copied to clipboard" });
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Copy
+                  </Button>
+                </div>
+              </div>
+              <div className="flex gap-2 flex-wrap">
+                <Button variant="outline" size="sm" className="gap-1" onClick={() => window.open(buildFormLink(createdForm.token), "_blank")}>
+                  <ExternalLink className="h-3.5 w-3.5" /> Preview Form
+                </Button>
+                <Button variant="outline" size="sm" className="gap-1" onClick={() => { setViewFormId(createdForm.id); setCreatedForm(null); }}>
+                  <Eye className="h-3.5 w-3.5" /> View Submissions
+                </Button>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setCreatedForm(null)}>Done</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
