@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, RefreshCw, Download, Calendar, MapPin, Pencil, Check, X as XIcon } from "lucide-react";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Loader2, RefreshCw, Download, Calendar, MapPin, Pencil, Check, X as XIcon, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface SeatCell { total: number; allocated: number; }
@@ -43,6 +45,14 @@ export default function SeatMatrixPage() {
   const qc = useQueryClient();
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
 
+  // Dialogs
+  const [addSpecOpen, setAddSpecOpen] = useState(false);
+  const [addUnitOpen, setAddUnitOpen] = useState(false);
+  const [newSpecName, setNewSpecName] = useState("");
+  const [newUnitName, setNewUnitName] = useState("");
+  const [deleteSpecName, setDeleteSpecName] = useState<string | null>(null);
+  const [deleteUnitName, setDeleteUnitName] = useState<string | null>(null);
+
   const canEdit = ["super_admin", "program_admin", "central_exam_coordinator"].includes(user?.role ?? "");
 
   const { data: matrix, isLoading, isError, refetch } = useQuery<Matrix>({
@@ -71,6 +81,48 @@ export default function SeatMatrixPage() {
       toast({ title: "Update failed", description: e.message, variant: "destructive" });
       setEditingCell(null);
     },
+  });
+
+  const addSpecMutation = useMutation({
+    mutationFn: (name: string) => api.post("/seat-matrix/speciality", { name }),
+    onSuccess: () => {
+      toast({ title: "Speciality added" });
+      setAddSpecOpen(false);
+      setNewSpecName("");
+      qc.invalidateQueries({ queryKey: ["seat-matrix"] });
+    },
+    onError: (e: Error) => toast({ title: "Failed to add speciality", description: e.message, variant: "destructive" }),
+  });
+
+  const addUnitMutation = useMutation({
+    mutationFn: (name: string) => api.post("/seat-matrix/unit", { name }),
+    onSuccess: () => {
+      toast({ title: "Unit added" });
+      setAddUnitOpen(false);
+      setNewUnitName("");
+      qc.invalidateQueries({ queryKey: ["seat-matrix"] });
+    },
+    onError: (e: Error) => toast({ title: "Failed to add unit", description: e.message, variant: "destructive" }),
+  });
+
+  const deleteSpecMutation = useMutation({
+    mutationFn: (name: string) => api.delete(`/seat-matrix/speciality/${encodeURIComponent(name)}`),
+    onSuccess: () => {
+      toast({ title: "Speciality deleted" });
+      setDeleteSpecName(null);
+      qc.invalidateQueries({ queryKey: ["seat-matrix"] });
+    },
+    onError: (e: Error) => toast({ title: "Failed to delete", description: e.message, variant: "destructive" }),
+  });
+
+  const deleteUnitMutation = useMutation({
+    mutationFn: (name: string) => api.delete(`/seat-matrix/unit/${encodeURIComponent(name)}`),
+    onSuccess: () => {
+      toast({ title: "Unit deleted" });
+      setDeleteUnitName(null);
+      qc.invalidateQueries({ queryKey: ["seat-matrix"] });
+    },
+    onError: (e: Error) => toast({ title: "Failed to delete", description: e.message, variant: "destructive" }),
   });
 
   const startEdit = (speciality: string, unit: string, currentTotal: number) => {
@@ -131,14 +183,22 @@ export default function SeatMatrixPage() {
             <Badge variant="outline" className="ml-2 text-xs">{matrix.source === "db" ? "Live DB" : "Excel Preview"}</Badge>
           </p>
         </div>
-        <div className="flex gap-2 items-center">
+        <div className="flex gap-2 items-center flex-wrap">
           <Button variant="outline" size="sm" className="gap-2" onClick={() => refetch()}>
             <RefreshCw className="h-4 w-4" /> Refresh
           </Button>
           {canEdit && (
-            <Button size="sm" className="gap-2" onClick={() => importMutation.mutate()} disabled={importMutation.isPending}>
-              {importMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />Importing…</> : <><Download className="h-4 w-4" />Import Excel</>}
-            </Button>
+            <>
+              <Button variant="outline" size="sm" className="gap-2" onClick={() => setAddSpecOpen(true)}>
+                <Plus className="h-4 w-4" /> Add Speciality
+              </Button>
+              <Button variant="outline" size="sm" className="gap-2" onClick={() => setAddUnitOpen(true)}>
+                <Plus className="h-4 w-4" /> Add Unit
+              </Button>
+              <Button size="sm" className="gap-2" onClick={() => importMutation.mutate()} disabled={importMutation.isPending}>
+                {importMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" />Importing…</> : <><Download className="h-4 w-4" />Import Excel</>}
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -235,14 +295,28 @@ export default function SeatMatrixPage() {
                 <tr>
                   <th className="text-left px-4 py-3 font-semibold whitespace-nowrap min-w-36">Speciality</th>
                   {matrix.units.map((u) => (
-                    <th key={u} className="text-center px-2 py-3 font-medium text-muted-foreground whitespace-nowrap min-w-20">{u}</th>
+                    <th key={u} className="text-center px-2 py-3 font-medium text-muted-foreground whitespace-nowrap min-w-20 group">
+                      <div className="flex flex-col items-center gap-1">
+                        <span>{u}</span>
+                        {canEdit && (
+                          <button
+                            className="opacity-0 group-hover:opacity-100 transition-opacity text-destructive hover:text-destructive"
+                            title={`Delete unit "${u}"`}
+                            onClick={() => setDeleteUnitName(u)}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </th>
                   ))}
                   <th className="text-center px-3 py-3 font-semibold whitespace-nowrap bg-muted/60">Total</th>
+                  {canEdit && <th className="px-2 py-3 w-8" />}
                 </tr>
               </thead>
               <tbody>
                 {matrix.rows.map((row) => (
-                  <tr key={row.speciality} className="border-b last:border-0 hover:bg-muted/10">
+                  <tr key={row.speciality} className="border-b last:border-0 hover:bg-muted/10 group">
                     <td className="px-4 py-2.5 font-medium whitespace-nowrap">{row.speciality}</td>
                     {matrix.units.map((u) => {
                       const cell = row.seats[u] ?? { total: 0, allocated: 0 };
@@ -276,7 +350,7 @@ export default function SeatMatrixPage() {
                       return (
                         <td
                           key={u}
-                          className={`px-2 py-2.5 text-center ${canEdit ? "cursor-pointer hover:bg-primary/5 group" : ""} ${cell.total === 0 ? "text-muted-foreground/30" : ""}`}
+                          className={`px-2 py-2.5 text-center ${canEdit ? "cursor-pointer hover:bg-primary/5 group/cell" : ""} ${cell.total === 0 ? "text-muted-foreground/30" : ""}`}
                           onClick={() => startEdit(row.speciality, u, cell.total)}
                         >
                           {cell.total === 0 ? (
@@ -297,7 +371,7 @@ export default function SeatMatrixPage() {
                             </div>
                           )}
                           {canEdit && cell.total > 0 && (
-                            <Pencil className="h-2.5 w-2.5 text-muted-foreground/40 inline ml-1 opacity-0 group-hover:opacity-100 transition-opacity" />
+                            <Pencil className="h-2.5 w-2.5 text-muted-foreground/40 inline ml-1 opacity-0 group-hover/cell:opacity-100 transition-opacity" />
                           )}
                         </td>
                       );
@@ -307,6 +381,17 @@ export default function SeatMatrixPage() {
                         {row.totalAllocated}/{row.total}
                       </span>
                     </td>
+                    {canEdit && (
+                      <td className="px-2 py-2.5 text-center">
+                        <button
+                          className="opacity-0 group-hover:opacity-100 transition-opacity text-destructive/60 hover:text-destructive"
+                          title={`Delete speciality "${row.speciality}"`}
+                          onClick={() => setDeleteSpecName(row.speciality)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -325,12 +410,111 @@ export default function SeatMatrixPage() {
                   <td className="px-3 py-2.5 text-center font-bold bg-muted/40">
                     {totalAllocatedAll}/{totalSeatsAll}
                   </td>
+                  {canEdit && <td />}
                 </tr>
               </tfoot>
             </table>
           </div>
         </CardContent>
       </Card>
+
+      {/* Add Speciality Dialog */}
+      <Dialog open={addSpecOpen} onOpenChange={(o) => { setAddSpecOpen(o); if (!o) setNewSpecName(""); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Add Speciality</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Speciality Name</Label>
+              <Input
+                placeholder="e.g., Cornea, Vitreo Retina"
+                value={newSpecName}
+                onChange={(e) => setNewSpecName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && newSpecName.trim()) addSpecMutation.mutate(newSpecName.trim()); }}
+                autoFocus
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">This will add a new row for the speciality across all existing unit columns with 0 seats.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddSpecOpen(false)}>Cancel</Button>
+            <Button
+              disabled={!newSpecName.trim() || addSpecMutation.isPending}
+              onClick={() => addSpecMutation.mutate(newSpecName.trim())}
+            >
+              {addSpecMutation.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Adding…</> : "Add Speciality"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Unit Dialog */}
+      <Dialog open={addUnitOpen} onOpenChange={(o) => { setAddUnitOpen(o); if (!o) setNewUnitName(""); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Add Unit</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Unit Name</Label>
+              <Input
+                placeholder="e.g., Bangalore, Chennai, Hyderabad"
+                value={newUnitName}
+                onChange={(e) => setNewUnitName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && newUnitName.trim()) addUnitMutation.mutate(newUnitName.trim()); }}
+                autoFocus
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">This will add a new column for the unit across all existing speciality rows with 0 seats.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddUnitOpen(false)}>Cancel</Button>
+            <Button
+              disabled={!newUnitName.trim() || addUnitMutation.isPending}
+              onClick={() => addUnitMutation.mutate(newUnitName.trim())}
+            >
+              {addUnitMutation.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Adding…</> : "Add Unit"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Speciality Confirm */}
+      <Dialog open={deleteSpecName !== null} onOpenChange={(o) => { if (!o) setDeleteSpecName(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Delete Speciality?</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            This will permanently remove <strong className="text-foreground">"{deleteSpecName}"</strong> and all its seat data across all units. This cannot be undone.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteSpecName(null)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              disabled={deleteSpecMutation.isPending}
+              onClick={() => deleteSpecName && deleteSpecMutation.mutate(deleteSpecName)}
+            >
+              {deleteSpecMutation.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Deleting…</> : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Unit Confirm */}
+      <Dialog open={deleteUnitName !== null} onOpenChange={(o) => { if (!o) setDeleteUnitName(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Delete Unit?</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            This will permanently remove the column <strong className="text-foreground">"{deleteUnitName}"</strong> and all its seat data across all specialities. This cannot be undone.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteUnitName(null)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              disabled={deleteUnitMutation.isPending}
+              onClick={() => deleteUnitName && deleteUnitMutation.mutate(deleteUnitName)}
+            >
+              {deleteUnitMutation.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Deleting…</> : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

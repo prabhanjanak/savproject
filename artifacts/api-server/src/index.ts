@@ -61,6 +61,12 @@ async function runStartupFixes() {
   // Migration: add upi_id column if missing (for existing tables)
   await db.execute(sql`ALTER TABLE payment_settings ADD COLUMN IF NOT EXISTS upi_id TEXT`);
 
+  // Migration: custom fields on application_forms
+  await db.execute(sql`ALTER TABLE application_forms ADD COLUMN IF NOT EXISTS custom_fields JSONB DEFAULT '[]'::jsonb`);
+
+  // Migration: custom answers on application_submissions
+  await db.execute(sql`ALTER TABLE application_submissions ADD COLUMN IF NOT EXISTS custom_answers JSONB DEFAULT '{}'::jsonb`);
+
   // Fix 1: correct old placeholder email → canonical super admin email + password
   const [oldEmail] = await db.select().from(usersTable).where(eq(usersTable.email, "admin@sankaraeye.com"));
   if (oldEmail) {

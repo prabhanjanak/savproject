@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { eq, desc } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { db, applicationFormsTable, applicationSubmissionsTable, programsTable, candidatesTable, candidatePreferencesTable, specialitiesTable, paymentSettingsTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middleware/auth";
 import * as XLSX from "xlsx";
@@ -43,6 +44,7 @@ router.post(
     };
     if (!programId || !title) return res.status(400).json({ error: "programId and title required" });
 
+    const { customFields } = req.body as { customFields?: unknown[] };
     const token = generateToken();
     const [form] = await db.insert(applicationFormsTable).values({
       token,
@@ -52,6 +54,7 @@ router.post(
       deadline: deadline ? new Date(deadline) : null,
       isActive: true,
       createdBy: req.user!.userId,
+      customFields: (customFields as never) ?? [],
     }).returning();
     res.status(201).json(form);
   }
@@ -63,14 +66,15 @@ router.patch(
   requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (req, res) => {
     const id = Number(req.params.id);
-    const { isActive, deadline, title, description } = req.body as {
-      isActive?: boolean; deadline?: string | null; title?: string; description?: string;
+    const { isActive, deadline, title, description, customFields } = req.body as {
+      isActive?: boolean; deadline?: string | null; title?: string; description?: string; customFields?: unknown[];
     };
     const updates: Partial<typeof applicationFormsTable.$inferInsert> = {};
     if (isActive !== undefined) updates.isActive = isActive;
     if (title !== undefined) updates.title = title;
     if (description !== undefined) updates.description = description;
     if (deadline !== undefined) updates.deadline = deadline ? new Date(deadline) : null;
+    if (customFields !== undefined) updates.customFields = customFields as never;
 
     const [updated] = await db
       .update(applicationFormsTable)
@@ -263,7 +267,7 @@ router.post(
   }
 );
 
-// Public: get form info
+// Public: get form info (includes specialities for dropdown + custom fields)
 router.get("/apply/:token", async (req, res) => {
   const [form] = await db.select().from(applicationFormsTable).where(eq(applicationFormsTable.token, req.params.token));
   if (!form) return res.status(404).json({ error: "Form not found" });
@@ -272,7 +276,17 @@ router.get("/apply/:token", async (req, res) => {
     return res.status(410).json({ error: "The deadline for this form has passed" });
   }
   const [program] = await db.select().from(programsTable).where(eq(programsTable.id, form.programId));
-  res.json({ ...form, programName: program?.name ?? null });
+
+  // Specialities for the dropdown — from seat_matrix_entries, fallback to canonical list
+  const DEFAULT_SPECIALITIES = [
+    "Cornea", "Glaucoma", "IOL Fellowship", "Medical Retina",
+    "Oculoplasty", "Pediatric Ophthalmology", "Phaco Refractive", "Vitreo Retina",
+  ];
+  const specResult = await db.execute(sql`SELECT DISTINCT speciality FROM seat_matrix_entries ORDER BY speciality`);
+  const dbSpecs = (specResult.rows as { speciality: string }[]).map((r) => r.speciality);
+  const specialities = dbSpecs.length > 0 ? dbSpecs : DEFAULT_SPECIALITIES;
+
+  res.json({ ...form, programName: program?.name ?? null, specialities });
 });
 
 // Public: payment config — reads from payment_settings table
@@ -362,6 +376,7 @@ router.post("/apply/:token", async (req, res) => {
     declarationAccepted: (body.declarationAccepted as boolean) ?? false,
     paymentUrl: (body.paymentId as string) ? `razorpay:${body.paymentId}` : ((body.paymentUrl as string) ?? null),
     photoUrl: (body.photoUrl as string) ?? null,
+    customAnswers: (body.customAnswers as Record<string, string>) ?? {},
   }).returning();
 
   res.status(201).json({ success: true, submissionId: sub!.id });

@@ -8,60 +8,31 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import {
   Plus, Link2, Copy, Check, Eye, Users, Clock, ChevronRight, ArrowLeft, ExternalLink,
-  FileCheck, FileX, Loader2, Trash2, Download, CreditCard,
+  FileCheck, FileX, Loader2, Trash2, Download, CreditCard, GripVertical, Settings2, X as XIcon,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-function DocValue({ label, url }: { label: string; url: string | null }) {
-  // Treat null, empty string, and the legacy "nil" sentinel as absent
-  if (!url || url === "nil" || url === "null") {
-    return <span className="text-xs text-muted-foreground">Not provided</span>;
-  }
-
-  // Razorpay payment reference (stored as "razorpay:{id}")
-  if (url.startsWith("razorpay:")) {
-    const refId = url.slice("razorpay:".length);
-    const isReal = refId.startsWith("pay_");
-    return isReal ? (
-      <a
-        href={`https://dashboard.razorpay.com/app/payments/${refId}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex items-center gap-1 text-xs font-mono text-primary underline underline-offset-2"
-      >
-        <CreditCard className="h-3 w-3" /> {refId}
-      </a>
-    ) : (
-      <Badge variant="outline" className="text-xs font-mono gap-1">
-        <CreditCard className="h-3 w-3" /> {refId}
-      </Badge>
-    );
-  }
-
-  // Real HTTP/HTTPS URL — show "Open" button
-  if (url.startsWith("http://") || url.startsWith("https://")) {
-    return (
-      <Button size="sm" variant="outline" className="gap-1 text-xs h-7"
-        onClick={() => window.open(url, "_blank")}>
-        <ExternalLink className="h-3 w-3" /> Open
-      </Button>
-    );
-  }
-
-  // Plain text fallback
-  return <span className="text-xs font-mono text-right max-w-48 truncate">{url}</span>;
+interface CustomField {
+  id: string;
+  label: string;
+  type: "text" | "textarea" | "select" | "radio" | "checkbox";
+  options?: string[];
+  required: boolean;
+  placeholder?: string;
 }
 
 interface ApplicationForm {
   id: number; token: string; programId: number; programName: string | null;
   title: string; description: string | null; deadline: string | null;
   isActive: boolean; createdAt: string; submissionCount: number; pendingCount: number;
+  customFields?: CustomField[];
 }
 interface Submission {
   id: number; formId: number; status: string; fullName: string; email: string;
@@ -71,7 +42,7 @@ interface Submission {
   referralSource: string | null; publications: string | null; presentations: string | null;
   lor1Url: string | null; lor2Url: string | null; paymentUrl: string | null;
   photoUrl: string | null; declarationAccepted: boolean | null; submittedAt: string;
-  reviewNotes: string | null;
+  reviewNotes: string | null; customAnswers?: Record<string, string>;
 }
 interface Program { id: number; name: string; }
 
@@ -84,18 +55,164 @@ function buildFormLink(token: string) {
   return `${window.location.origin}/apply/${token}`;
 }
 
+function genId() {
+  return `cf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+const FIELD_TYPE_LABELS: Record<CustomField["type"], string> = {
+  text: "Short Text",
+  textarea: "Long Text",
+  select: "Dropdown (select one)",
+  radio: "Multiple Choice (radio)",
+  checkbox: "Checkbox (yes/no)",
+};
+
+function DocValue({ label, url }: { label: string; url: string | null }) {
+  if (!url || url === "nil" || url === "null") {
+    return <span className="text-xs text-muted-foreground">Not provided</span>;
+  }
+
+  if (url.startsWith("razorpay:")) {
+    const refId = url.slice("razorpay:".length);
+    if (refId.startsWith("pay_")) {
+      return (
+        <a
+          href={`https://dashboard.razorpay.com/app/payments/${refId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+        >
+          <ExternalLink className="h-3 w-3 shrink-0" />
+          {refId}
+        </a>
+      );
+    }
+    return (
+      <Badge variant="outline" className="text-xs font-mono py-0">{refId}</Badge>
+    );
+  }
+
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    return (
+      <Button size="sm" variant="outline" className="h-6 text-xs px-2 gap-1"
+        onClick={() => window.open(url, "_blank")}>
+        <ExternalLink className="h-3 w-3" /> Open
+      </Button>
+    );
+  }
+
+  return <span className="text-xs font-mono break-all text-right max-w-48">{url}</span>;
+}
+
+function CustomFieldEditor({
+  field,
+  onChange,
+  onDelete,
+}: {
+  field: CustomField;
+  onChange: (updated: CustomField) => void;
+  onDelete: () => void;
+}) {
+  const [optionsText, setOptionsText] = useState((field.options ?? []).join("\n"));
+  const needsOptions = field.type === "select" || field.type === "radio";
+
+  const updateOptions = (text: string) => {
+    setOptionsText(text);
+    const opts = text.split("\n").map((o) => o.trim()).filter(Boolean);
+    onChange({ ...field, options: opts });
+  };
+
+  return (
+    <div className="border rounded-lg p-3 space-y-3 bg-muted/20">
+      <div className="flex items-start gap-2">
+        <GripVertical className="h-4 w-4 mt-2.5 text-muted-foreground shrink-0 cursor-grab" />
+        <div className="flex-1 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <Label className="text-xs">Field Label</Label>
+              <Input
+                placeholder="e.g., Institution Type"
+                value={field.label}
+                onChange={(e) => onChange({ ...field, label: e.target.value })}
+                className="h-8 text-sm"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Input Type</Label>
+              <Select
+                value={field.type}
+                onValueChange={(v) => onChange({ ...field, type: v as CustomField["type"], options: [] })}
+              >
+                <SelectTrigger className="h-8 text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.entries(FIELD_TYPE_LABELS) as [CustomField["type"], string][]).map(([val, lbl]) => (
+                    <SelectItem key={val} value={val}>{lbl}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {!needsOptions && field.type !== "checkbox" && (
+            <div className="space-y-1">
+              <Label className="text-xs">Placeholder Text (optional)</Label>
+              <Input
+                placeholder="e.g., Enter your answer"
+                value={field.placeholder ?? ""}
+                onChange={(e) => onChange({ ...field, placeholder: e.target.value })}
+                className="h-8 text-sm"
+              />
+            </div>
+          )}
+
+          {needsOptions && (
+            <div className="space-y-1">
+              <Label className="text-xs">Options (one per line)</Label>
+              <Textarea
+                placeholder={"Option A\nOption B\nOption C"}
+                value={optionsText}
+                onChange={(e) => updateOptions(e.target.value)}
+                rows={3}
+                className="text-sm"
+              />
+              <p className="text-xs text-muted-foreground">Enter each option on a new line</p>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id={`req-${field.id}`}
+              checked={field.required}
+              onCheckedChange={(v) => onChange({ ...field, required: !!v })}
+            />
+            <Label htmlFor={`req-${field.id}`} className="text-xs cursor-pointer">Required field</Label>
+          </div>
+        </div>
+        <button onClick={onDelete} className="text-destructive/60 hover:text-destructive mt-0.5 shrink-0">
+          <XIcon className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function ApplicationFormsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [editForm, setEditForm] = useState<ApplicationForm | null>(null);
   const [viewFormId, setViewFormId] = useState<number | null>(null);
   const [viewSubId, setViewSubId] = useState<number | null>(null);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [createForm, setCreateForm] = useState({ programId: "", title: "", description: "", deadline: "" });
+  const [createFormData, setCreateFormData] = useState({ programId: "", title: "", description: "", deadline: "" });
+  const [createCustomFields, setCreateCustomFields] = useState<CustomField[]>([]);
+  const [editCustomFields, setEditCustomFields] = useState<CustomField[]>([]);
 
   const { data: forms = [], isLoading } = useQuery<ApplicationForm[]>({
     queryKey: ["application-forms"],
@@ -112,13 +229,14 @@ export default function ApplicationFormsPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: { programId: number; title: string; description?: string; deadline?: string }) =>
+    mutationFn: (data: { programId: number; title: string; description?: string; deadline?: string; customFields: CustomField[] }) =>
       api.post<ApplicationForm>("/application-forms", data),
     onSuccess: () => {
       toast({ title: "Form created", description: "Share the link with candidates" });
       qc.invalidateQueries({ queryKey: ["application-forms"] });
       setCreateOpen(false);
-      setCreateForm({ programId: "", title: "", description: "", deadline: "" });
+      setCreateFormData({ programId: "", title: "", description: "", deadline: "" });
+      setCreateCustomFields([]);
     },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
@@ -127,6 +245,20 @@ export default function ApplicationFormsPage() {
     mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
       api.patch<ApplicationForm>(`/application-forms/${id}`, { isActive }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["application-forms"] }),
+  });
+
+  const updateFormMutation = useMutation({
+    mutationFn: (data: { id: number; title?: string; description?: string; deadline?: string; customFields?: CustomField[] }) => {
+      const { id, ...body } = data;
+      return api.patch<ApplicationForm>(`/application-forms/${id}`, body);
+    },
+    onSuccess: () => {
+      toast({ title: "Form updated" });
+      qc.invalidateQueries({ queryKey: ["application-forms"] });
+      setEditForm(null);
+      setEditCustomFields([]);
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
   const deleteForm = useMutation({
@@ -197,8 +329,21 @@ export default function ApplicationFormsPage() {
   const viewedSub = submissions.find((s) => s.id === viewSubId);
   const viewedForm = forms.find((f) => f.id === viewFormId);
 
+  const addCustomField = (fields: CustomField[], setFields: (f: CustomField[]) => void) => {
+    setFields([...fields, { id: genId(), label: "", type: "text", required: false }]);
+  };
+
+  const updateCustomField = (fields: CustomField[], setFields: (f: CustomField[]) => void, id: string, updated: CustomField) => {
+    setFields(fields.map((f) => f.id === id ? updated : f));
+  };
+
+  const deleteCustomField = (fields: CustomField[], setFields: (f: CustomField[]) => void, id: string) => {
+    setFields(fields.filter((f) => f.id !== id));
+  };
+
   // Submission detail view
   if (viewFormId !== null && viewSubId !== null && viewedSub) {
+    const customFields = viewedForm?.customFields ?? [];
     return (
       <div className="p-6 space-y-5">
         <div className="flex items-center gap-3">
@@ -257,6 +402,26 @@ export default function ApplicationFormsPage() {
               ))}
             </CardContent>
           </Card>
+
+          {/* Custom field answers */}
+          {customFields.length > 0 && viewedSub.customAnswers && Object.keys(viewedSub.customAnswers).length > 0 && (
+            <Card>
+              <CardHeader><CardTitle className="text-base">Additional Answers</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                {customFields.map((cf) => {
+                  const answer = viewedSub.customAnswers?.[cf.id];
+                  if (!answer) return null;
+                  return (
+                    <div key={cf.id} className="flex justify-between border-b pb-1.5 last:border-0">
+                      <span className="font-medium text-muted-foreground">{cf.label}</span>
+                      <span className="text-right max-w-48">{answer === "true" ? "Yes" : answer === "false" ? "No" : answer}</span>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader><CardTitle className="text-base">Review Actions</CardTitle></CardHeader>
             <CardContent className="space-y-3">
@@ -400,6 +565,12 @@ export default function ApplicationFormsPage() {
                       {form.pendingCount > 0 && (
                         <Badge className="bg-yellow-100 text-yellow-800 text-xs">{form.pendingCount} pending</Badge>
                       )}
+                      {(form.customFields?.length ?? 0) > 0 && (
+                        <Badge variant="outline" className="text-xs gap-1">
+                          <Settings2 className="h-2.5 w-2.5" />
+                          {form.customFields!.length} custom field{form.customFields!.length > 1 ? "s" : ""}
+                        </Badge>
+                      )}
                     </div>
                     {form.description && (
                       <p className="text-sm text-muted-foreground mt-1">{form.description}</p>
@@ -429,6 +600,12 @@ export default function ApplicationFormsPage() {
                       <Switch checked={form.isActive}
                         onCheckedChange={(v) => toggleActive.mutate({ id: form.id, isActive: v })} />
                     </div>
+                    <Button variant="outline" size="sm" className="gap-1" onClick={() => {
+                      setEditForm(form);
+                      setEditCustomFields(form.customFields ?? []);
+                    }}>
+                      <Settings2 className="h-3.5 w-3.5" /> Configure
+                    </Button>
                     <Button variant="outline" size="sm" className="gap-1" onClick={() => setViewFormId(form.id)}>
                       <Eye className="h-4 w-4" /> Submissions <ChevronRight className="h-3 w-3" />
                     </Button>
@@ -445,43 +622,164 @@ export default function ApplicationFormsPage() {
       )}
 
       {/* Create Dialog */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-md">
+      <Dialog open={createOpen} onOpenChange={(o) => { setCreateOpen(o); if (!o) { setCreateCustomFields([]); setCreateFormData({ programId: "", title: "", description: "", deadline: "" }); } }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Create Application Form</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>Program</Label>
-              <Select value={createForm.programId} onValueChange={(v) => setCreateForm((f) => ({ ...f, programId: v }))}>
-                <SelectTrigger><SelectValue placeholder="Select program" /></SelectTrigger>
-                <SelectContent>
-                  {programs.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label>Program</Label>
+                <Select value={createFormData.programId} onValueChange={(v) => setCreateFormData((f) => ({ ...f, programId: v }))}>
+                  <SelectTrigger><SelectValue placeholder="Select program" /></SelectTrigger>
+                  <SelectContent>
+                    {programs.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Application Deadline (optional)</Label>
+                <Input type="datetime-local" value={createFormData.deadline}
+                  onChange={(e) => setCreateFormData((f) => ({ ...f, deadline: e.target.value }))} />
+              </div>
             </div>
             <div className="space-y-1.5">
               <Label>Form Title</Label>
               <Input placeholder="e.g., Fellowship Application Jan 2026"
-                value={createForm.title} onChange={(e) => setCreateForm((f) => ({ ...f, title: e.target.value }))} />
+                value={createFormData.title} onChange={(e) => setCreateFormData((f) => ({ ...f, title: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
               <Label>Description (optional)</Label>
               <Textarea placeholder="Instructions or notes for candidates…"
-                value={createForm.description} onChange={(e) => setCreateForm((f) => ({ ...f, description: e.target.value }))} rows={3} />
+                value={createFormData.description} onChange={(e) => setCreateFormData((f) => ({ ...f, description: e.target.value }))} rows={2} />
             </div>
-            <div className="space-y-1.5">
-              <Label>Application Deadline (optional)</Label>
-              <Input type="datetime-local" value={createForm.deadline}
-                onChange={(e) => setCreateForm((f) => ({ ...f, deadline: e.target.value }))} />
+
+            <Separator />
+
+            {/* Custom Fields Section */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold flex items-center gap-2"><Settings2 className="h-4 w-4" /> Custom Fields</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Add extra questions that appear in the "References" step of the form</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 shrink-0"
+                  onClick={() => addCustomField(createCustomFields, setCreateCustomFields)}
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add Field
+                </Button>
+              </div>
+
+              {createCustomFields.length === 0 ? (
+                <div className="border border-dashed rounded-lg p-4 text-center text-xs text-muted-foreground">
+                  No custom fields added yet. Click "Add Field" to add dropdown, text, or other input types.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {createCustomFields.map((cf) => (
+                    <CustomFieldEditor
+                      key={cf.id}
+                      field={cf}
+                      onChange={(updated) => updateCustomField(createCustomFields, setCreateCustomFields, cf.id, updated)}
+                      onDelete={() => deleteCustomField(createCustomFields, setCreateCustomFields, cf.id)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button disabled={!createForm.programId || !createForm.title || createMutation.isPending}
+            <Button disabled={!createFormData.programId || !createFormData.title || createMutation.isPending}
               onClick={() => createMutation.mutate({
-                programId: Number(createForm.programId), title: createForm.title,
-                description: createForm.description || undefined, deadline: createForm.deadline || undefined,
+                programId: Number(createFormData.programId), title: createFormData.title,
+                description: createFormData.description || undefined, deadline: createFormData.deadline || undefined,
+                customFields: createCustomFields,
               })}>
               {createMutation.isPending ? "Creating…" : "Create & Get Link"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit / Configure Dialog */}
+      <Dialog open={editForm !== null} onOpenChange={(o) => { if (!o) { setEditForm(null); setEditCustomFields([]); } }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Configure Form — {editForm?.title}</DialogTitle></DialogHeader>
+          {editForm && (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>Form Title</Label>
+                <Input value={editForm.title} onChange={(e) => setEditForm((f) => f ? { ...f, title: e.target.value } : f)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Description (optional)</Label>
+                <Textarea rows={2} value={editForm.description ?? ""} onChange={(e) => setEditForm((f) => f ? { ...f, description: e.target.value } : f)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Application Deadline (optional)</Label>
+                <Input
+                  type="datetime-local"
+                  value={editForm.deadline ? new Date(editForm.deadline).toISOString().slice(0, 16) : ""}
+                  onChange={(e) => setEditForm((f) => f ? { ...f, deadline: e.target.value || null } : f)}
+                />
+              </div>
+
+              <Separator />
+
+              {/* Custom Fields Section */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold flex items-center gap-2"><Settings2 className="h-4 w-4" /> Custom Fields</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Add dropdown, text, checkbox, or multiple-choice questions for candidates</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 shrink-0"
+                    onClick={() => addCustomField(editCustomFields, setEditCustomFields)}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add Field
+                  </Button>
+                </div>
+
+                {editCustomFields.length === 0 ? (
+                  <div className="border border-dashed rounded-lg p-4 text-center text-xs text-muted-foreground">
+                    No custom fields. Click "Add Field" to add dropdown, text, or multiple-choice inputs.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {editCustomFields.map((cf) => (
+                      <CustomFieldEditor
+                        key={cf.id}
+                        field={cf}
+                        onChange={(updated) => updateCustomField(editCustomFields, setEditCustomFields, cf.id, updated)}
+                        onDelete={() => deleteCustomField(editCustomFields, setEditCustomFields, cf.id)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setEditForm(null); setEditCustomFields([]); }}>Cancel</Button>
+            <Button
+              disabled={updateFormMutation.isPending || !editForm?.title}
+              onClick={() => editForm && updateFormMutation.mutate({
+                id: editForm.id,
+                title: editForm.title,
+                description: editForm.description ?? undefined,
+                deadline: editForm.deadline ?? undefined,
+                customFields: editCustomFields,
+              })}
+            >
+              {updateFormMutation.isPending ? "Saving…" : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>

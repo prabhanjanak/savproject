@@ -17,6 +17,15 @@ declare global {
   }
 }
 
+interface CustomField {
+  id: string;
+  label: string;
+  type: "text" | "textarea" | "select" | "radio" | "checkbox";
+  options?: string[];
+  required: boolean;
+  placeholder?: string;
+}
+
 interface FormInfo {
   id: number;
   token: string;
@@ -24,6 +33,8 @@ interface FormInfo {
   description: string | null;
   programName: string | null;
   deadline: string | null;
+  specialities: string[];
+  customFields: CustomField[];
 }
 
 interface PaymentConfig {
@@ -101,6 +112,7 @@ export default function ApplyPage({ token }: { token: string }) {
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [customAnswers, setCustomAnswers] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const script = document.createElement("script");
@@ -200,7 +212,7 @@ export default function ApplyPage({ token }: { token: string }) {
       const res = await fetch(`${API}/apply/${token}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, paymentId }),
+        body: JSON.stringify({ ...form, paymentId, customAnswers }),
       });
       if (!res.ok) {
         const b = await res.json().catch(() => ({}));
@@ -360,8 +372,21 @@ export default function ApplyPage({ token }: { token: string }) {
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label>Specialization Applying For</Label>
-                  <Input placeholder="e.g., Cornea, Retina, Glaucoma" value={form.specialization} onChange={(e) => set("specialization", e.target.value)} />
+                  <Label>Specialization Applying For <span className="text-destructive">*</span></Label>
+                  <Select value={form.specialization} onValueChange={(v) => set("specialization", v)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select specialization" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(formInfo?.specialities ?? [
+                        "Cornea", "Glaucoma", "IOL Fellowship", "Medical Retina",
+                        "Oculoplasty", "Pediatric Ophthalmology", "Phaco Refractive", "Vitreo Retina",
+                      ]).map((s) => (
+                        <SelectItem key={s} value={s}>{s}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {err("specialization")}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Preferred Center</Label>
@@ -531,6 +556,78 @@ export default function ApplyPage({ token }: { token: string }) {
                 <Label>Any Additional Information</Label>
                 <Textarea placeholder="Anything else you would like us to know…" rows={3} value={form.otherInformation} onChange={(e) => set("otherInformation", e.target.value)} />
               </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Custom Fields — rendered on References step if any are configured */}
+        {step === 2 && formInfo?.customFields && formInfo.customFields.length > 0 && (
+          <Card>
+            <CardHeader><CardTitle className="text-base">Additional Questions</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              {formInfo.customFields.map((field) => (
+                <div key={field.id} className="space-y-1.5">
+                  <Label>
+                    {field.label}
+                    {field.required && <span className="text-destructive ml-1">*</span>}
+                  </Label>
+                  {field.type === "text" && (
+                    <Input
+                      placeholder={field.placeholder ?? ""}
+                      value={customAnswers[field.id] ?? ""}
+                      onChange={(e) => setCustomAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))}
+                    />
+                  )}
+                  {field.type === "textarea" && (
+                    <Textarea
+                      placeholder={field.placeholder ?? ""}
+                      rows={3}
+                      value={customAnswers[field.id] ?? ""}
+                      onChange={(e) => setCustomAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))}
+                    />
+                  )}
+                  {field.type === "select" && field.options && field.options.length > 0 && (
+                    <Select
+                      value={customAnswers[field.id] ?? ""}
+                      onValueChange={(v) => setCustomAnswers((prev) => ({ ...prev, [field.id]: v }))}
+                    >
+                      <SelectTrigger><SelectValue placeholder={field.placeholder ?? "Select…"} /></SelectTrigger>
+                      <SelectContent>
+                        {field.options.map((opt) => (
+                          <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {field.type === "radio" && field.options && field.options.length > 0 && (
+                    <div className="flex flex-wrap gap-3">
+                      {field.options.map((opt) => (
+                        <label key={opt} className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="radio"
+                            name={field.id}
+                            value={opt}
+                            checked={customAnswers[field.id] === opt}
+                            onChange={() => setCustomAnswers((prev) => ({ ...prev, [field.id]: opt }))}
+                            className="accent-primary"
+                          />
+                          <span className="text-sm">{opt}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  {field.type === "checkbox" && (
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id={`cf-${field.id}`}
+                        checked={customAnswers[field.id] === "true"}
+                        onCheckedChange={(v) => setCustomAnswers((prev) => ({ ...prev, [field.id]: v ? "true" : "false" }))}
+                      />
+                      <Label htmlFor={`cf-${field.id}`} className="text-sm cursor-pointer">{field.placeholder ?? field.label}</Label>
+                    </div>
+                  )}
+                </div>
+              ))}
             </CardContent>
           </Card>
         )}

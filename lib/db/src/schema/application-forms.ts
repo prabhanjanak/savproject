@@ -1,4 +1,13 @@
-import { pgTable, text, serial, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, jsonb } from "drizzle-orm/pg-core";
+
+export interface CustomField {
+  id: string;
+  label: string;
+  type: "text" | "textarea" | "select" | "radio" | "checkbox";
+  options?: string[];
+  required: boolean;
+  placeholder?: string;
+}
 
 export const applicationFormsTable = pgTable("application_forms", {
   id: serial("id").primaryKey(),
@@ -10,6 +19,7 @@ export const applicationFormsTable = pgTable("application_forms", {
   isActive: boolean("is_active").notNull().default(true),
   createdBy: integer("created_by"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  customFields: jsonb("custom_fields").$type<CustomField[]>().default([]),
 });
 
 export const applicationSubmissionsTable = pgTable("application_submissions", {
@@ -69,6 +79,8 @@ export const applicationSubmissionsTable = pgTable("application_submissions", {
   declarationAccepted: boolean("declaration_accepted"),
   paymentUrl: text("payment_url"),
   photoUrl: text("photo_url"),
+
+  customAnswers: jsonb("custom_answers").$type<Record<string, string>>().default({}),
 
   reviewNotes: text("review_notes"),
   submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),

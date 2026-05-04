@@ -229,4 +229,99 @@ router.post(
   }
 );
 
+// POST /seat-matrix/speciality — add a new speciality row
+router.post(
+  "/seat-matrix/speciality",
+  requireAuth,
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
+  async (req, res) => {
+    const { name } = req.body as { name: string };
+    if (!name?.trim()) { res.status(400).json({ error: "name required" }); return; }
+    const speciality = name.trim();
+
+    const existing = await db.execute(sql`SELECT DISTINCT unit_name FROM seat_matrix_entries ORDER BY unit_name`);
+    const units = (existing.rows as { unit_name: string }[]).map((r) => r.unit_name);
+    if (units.length === 0) {
+      res.status(400).json({ error: "No units defined yet — import the matrix first or add a unit column first." });
+      return;
+    }
+
+    for (const unit of units) {
+      await db.execute(sql`
+        INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
+        VALUES (${speciality}, ${unit}, 0, 0)
+        ON CONFLICT (speciality, unit_name) DO NOTHING
+      `);
+    }
+
+    const [program] = await db.select().from(programsTable).limit(1);
+    if (program) {
+      const code = speciality.replace(/[^A-Z]/gi, "").toUpperCase().slice(0, 4);
+      await db.execute(sql`
+        INSERT INTO specialities (program_id, name, code, seats)
+        VALUES (${program.id}, ${speciality}, ${code}, 0)
+        ON CONFLICT DO NOTHING
+      `);
+    }
+
+    res.json({ success: true, speciality, units });
+  }
+);
+
+// POST /seat-matrix/unit — add a new unit column
+router.post(
+  "/seat-matrix/unit",
+  requireAuth,
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
+  async (req, res) => {
+    const { name } = req.body as { name: string };
+    if (!name?.trim()) { res.status(400).json({ error: "name required" }); return; }
+    const unitName = name.trim();
+
+    const existing = await db.execute(sql`SELECT DISTINCT speciality FROM seat_matrix_entries ORDER BY speciality`);
+    const specialities = (existing.rows as { speciality: string }[]).map((r) => r.speciality);
+    if (specialities.length === 0) {
+      res.status(400).json({ error: "No specialities defined yet — import the matrix first or add a speciality row first." });
+      return;
+    }
+
+    for (const spec of specialities) {
+      await db.execute(sql`
+        INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
+        VALUES (${spec}, ${unitName}, 0, 0)
+        ON CONFLICT (speciality, unit_name) DO NOTHING
+      `);
+    }
+
+    res.json({ success: true, unitName, specialities });
+  }
+);
+
+// DELETE /seat-matrix/speciality/:name — remove a speciality row
+router.delete(
+  "/seat-matrix/speciality/:name",
+  requireAuth,
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
+  async (req, res) => {
+    const name = decodeURIComponent(req.params["name"] ?? "");
+    if (!name) { res.status(400).json({ error: "name required" }); return; }
+    await db.execute(sql`DELETE FROM seat_matrix_entries WHERE speciality = ${name}`);
+    await db.execute(sql`DELETE FROM specialities WHERE name = ${name}`);
+    res.json({ success: true });
+  }
+);
+
+// DELETE /seat-matrix/unit/:name — remove a unit column
+router.delete(
+  "/seat-matrix/unit/:name",
+  requireAuth,
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
+  async (req, res) => {
+    const name = decodeURIComponent(req.params["name"] ?? "");
+    if (!name) { res.status(400).json({ error: "name required" }); return; }
+    await db.execute(sql`DELETE FROM seat_matrix_entries WHERE unit_name = ${name}`);
+    res.json({ success: true });
+  }
+);
+
 export default router;
