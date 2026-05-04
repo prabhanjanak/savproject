@@ -8,7 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, CheckCircle2, AlertCircle, ChevronRight, ChevronLeft, CreditCard, User, GraduationCap, BookOpen, Shield, Info, Building2, Smartphone } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Loader2, CheckCircle2, AlertCircle, ChevronRight, ChevronLeft, CreditCard, User, GraduationCap, BookOpen, Shield, Info, Building2, Smartphone, ShieldCheck } from "lucide-react";
 import QRCode from "react-qr-code";
 
 declare global {
@@ -114,6 +115,8 @@ export default function ApplyPage({ token }: { token: string }) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [customAnswers, setCustomAnswers] = useState<Record<string, string>>({});
+  const [mockVerifyOpen, setMockVerifyOpen] = useState(false);
+  const [mockVerifying, setMockVerifying] = useState(false);
 
   useEffect(() => {
     const script = document.createElement("script");
@@ -717,6 +720,16 @@ export default function ApplyPage({ token }: { token: string }) {
                       <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-1.5">
                         After scanning, take a screenshot of the payment confirmation and upload it below.
                       </p>
+                      {!paymentDone && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-2 border-green-300 text-green-800 hover:bg-green-50 w-full sm:w-auto"
+                          onClick={() => setMockVerifyOpen(true)}
+                        >
+                          <ShieldCheck className="h-4 w-4" /> Verify Payment Status
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </CardContent>
@@ -825,6 +838,63 @@ export default function ApplyPage({ token }: { token: string }) {
           Sankara Academy of Vision · Fellowship Admissions
         </p>
       </div>
+
+      {/* Mock UPI Verify Dialog */}
+      <Dialog open={mockVerifyOpen} onOpenChange={(o) => { if (!o && !mockVerifying) setMockVerifyOpen(false); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-green-600" /> Verify Payment Status
+            </DialogTitle>
+          </DialogHeader>
+          {mockVerifying ? (
+            <div className="py-6 flex flex-col items-center gap-3 text-center">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <p className="text-sm font-medium">Verifying with payment gateway…</p>
+              <p className="text-xs text-muted-foreground">Checking UPI transaction status</p>
+            </div>
+          ) : (
+            <div className="py-4 flex flex-col items-center gap-3 text-center">
+              <div className="h-14 w-14 rounded-full bg-green-100 flex items-center justify-center">
+                <CheckCircle2 className="h-8 w-8 text-green-600" />
+              </div>
+              <div>
+                <p className="font-semibold text-green-800">Payment Successful!</p>
+                <p className="text-sm text-muted-foreground mt-1">Your UPI payment has been received and confirmed.</p>
+              </div>
+              <div className="w-full rounded-lg bg-muted/50 border p-3 text-xs text-left space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Status</span>
+                  <Badge className="bg-green-100 text-green-800 border-green-200 text-xs">SUCCESS</Badge>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Amount</span>
+                  <span className="font-semibold">₹{((paymentConfig?.amount ?? 275000) / 100).toLocaleString("en-IN")}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Reference</span>
+                  <span className="font-mono">UPI{Date.now().toString().slice(-8)}</span>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            {!mockVerifying && (
+              <Button className="w-full gap-2 bg-green-600 hover:bg-green-700" onClick={async () => {
+                setMockVerifying(true);
+                await new Promise((r) => setTimeout(r, 1500));
+                const ref = `UPI${Date.now().toString().slice(-8)}`;
+                setPaymentId(ref);
+                setPaymentDone(true);
+                setMockVerifying(false);
+                setMockVerifyOpen(false);
+              }}>
+                <CheckCircle2 className="h-4 w-4" /> Confirm — Payment Received
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

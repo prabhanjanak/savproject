@@ -38,7 +38,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { label: "Dashboard",         href: "/",                  icon: LayoutDashboard, roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator", "doctor", "student"] },
-  { label: "Programs",          href: "/programs",           icon: GraduationCap,   roles: ["super_admin", "program_admin"] },
+  { label: "Programs",          href: "/programs",           icon: GraduationCap,   roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
   { label: "Units",             href: "/units",              icon: Building2,       roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator"] },
   { label: "Users",             href: "/users",              icon: Users,           roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
   { label: "Application Forms", href: "/application-forms", icon: FormInput,       roles: ["super_admin", "program_admin", "central_exam_coordinator"] },

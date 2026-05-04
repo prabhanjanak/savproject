@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,9 +23,11 @@ interface Program {
 }
 
 export default function ProgramsPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
+  const canManage = ["super_admin", "program_admin"].includes(user?.role ?? "");
   const [form, setForm] = useState({ name: "", code: "", description: "", academicYear: "2026" });
 
   const { data: programs = [], isLoading } = useQuery<Program[]>({
@@ -50,9 +53,11 @@ export default function ProgramsPage() {
           <h1 className="text-2xl font-bold">Programs</h1>
           <p className="text-muted-foreground text-sm mt-1">{programs.length} fellowship programs</p>
         </div>
-        <Button onClick={() => setAddOpen(true)} className="gap-2">
-          <Plus className="h-4 w-4" /> Add Program
-        </Button>
+        {canManage && (
+          <Button onClick={() => setAddOpen(true)} className="gap-2">
+            <Plus className="h-4 w-4" /> Add Program
+          </Button>
+        )}
       </div>
 
       {isLoading ? (

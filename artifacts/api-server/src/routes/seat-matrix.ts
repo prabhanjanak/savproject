@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as XLSX from "xlsx";
 import { db, specialitiesTable, programsTable, seatMatrixEntriesTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middleware/auth";
 
@@ -92,13 +92,17 @@ function parseMatrixFromFile() {
   return { units, rows };
 }
 
-// GET /seat-matrix
+// GET /seat-matrix?programId=X
 router.get(
   "/seat-matrix",
   requireAuth,
   requireRole("super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator"),
-  async (_req, res) => {
-    const entries = await db.select().from(seatMatrixEntriesTable);
+  async (req, res) => {
+    const programId = req.query["programId"] ? Number(req.query["programId"]) : null;
+
+    const entries = programId
+      ? await db.select().from(seatMatrixEntriesTable).where(eq(seatMatrixEntriesTable.programId, programId))
+      : await db.select().from(seatMatrixEntriesTable);
 
     if (entries.length > 0) {
       const specialities = [...new Set(entries.map((e) => e.speciality))].sort();
@@ -118,7 +122,13 @@ router.get(
       return;
     }
 
-    // Fallback: Excel parse
+    // No entries for this program — return empty
+    if (programId) {
+      res.json({ units: [], rows: [], source: "db", interviewSchedule: INTERVIEW_SCHEDULE, inductionDates: INDUCTION_DATES });
+      return;
+    }
+
+    // Fallback: Excel parse (no programId)
     const matrix = parseMatrixFromFile();
     if (!matrix) { res.status(404).json({ error: "Seat matrix not found. Please import the Excel file." }); return; }
     const rows = matrix.rows.map((r) => {
@@ -135,14 +145,20 @@ router.post(
   "/seat-matrix/import",
   requireAuth,
   requireRole("super_admin", "program_admin", "central_exam_coordinator"),
-  async (_req, res) => {
+  async (req, res) => {
+    const { programId: pidRaw } = req.body as { programId?: number };
     const matrix = parseMatrixFromFile();
     if (!matrix) { res.status(404).json({ error: "Seat matrix file not found" }); return; }
 
-    const [program] = await db.select().from(programsTable).limit(1);
+    let program;
+    if (pidRaw) {
+      [program] = await db.select().from(programsTable).where(eq(programsTable.id, Number(pidRaw)));
+    } else {
+      [program] = await db.select().from(programsTable).limit(1);
+    }
     if (!program) { res.status(500).json({ error: "No program found" }); return; }
 
-    const existingSpecs = await db.select().from(specialitiesTable);
+    const existingSpecs = await db.select().from(specialitiesTable).where(eq(specialitiesTable.programId, program.id));
     const specMap = new Map(existingSpecs.map((s) => [s.name.toLowerCase(), s]));
     let updated = 0; let inserted = 0;
 
@@ -161,9 +177,9 @@ router.post(
       for (const unit of matrix.units) {
         const totalSeats = row.seats[unit] ?? 0;
         await db.execute(sql`
-          INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
-          VALUES (${row.speciality}, ${unit}, ${totalSeats}, 0)
-          ON CONFLICT (speciality, unit_name) DO UPDATE
+          INSERT INTO seat_matrix_entries (program_id, speciality, unit_name, total_seats, allocated_seats)
+          VALUES (${program.id}, ${row.speciality}, ${unit}, ${totalSeats}, 0)
+          ON CONFLICT (program_id, speciality, unit_name) DO UPDATE
             SET total_seats = ${totalSeats}, updated_at = NOW()
         `);
       }
@@ -181,7 +197,7 @@ router.patch(
   async (req, res) => {
     const speciality = decodeURIComponent(req.params["speciality"] ?? "");
     const unitName = decodeURIComponent(req.params["unit"] ?? "");
-    const { totalSeats } = req.body as { totalSeats: number };
+    const { totalSeats, programId: pidRaw } = req.body as { totalSeats: number; programId?: number };
 
     if (totalSeats === undefined || isNaN(Number(totalSeats)) || Number(totalSeats) < 0) {
       res.status(400).json({ error: "totalSeats must be ≥ 0" });
@@ -189,40 +205,55 @@ router.patch(
     }
 
     const seats = Number(totalSeats);
+    let progId = pidRaw ? Number(pidRaw) : null;
+    if (!progId) {
+      const [p] = await db.select().from(programsTable).limit(1);
+      progId = p?.id ?? null;
+    }
+
     await db.execute(sql`
-      INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
-      VALUES (${speciality}, ${unitName}, ${seats}, 0)
-      ON CONFLICT (speciality, unit_name) DO UPDATE
+      INSERT INTO seat_matrix_entries (program_id, speciality, unit_name, total_seats, allocated_seats)
+      VALUES (${progId}, ${speciality}, ${unitName}, ${seats}, 0)
+      ON CONFLICT (program_id, speciality, unit_name) DO UPDATE
         SET total_seats = ${seats}, updated_at = NOW()
     `);
 
     // Recalculate speciality total
     const sumResult = await db.execute(sql`
-      SELECT COALESCE(SUM(total_seats), 0) as total FROM seat_matrix_entries WHERE speciality = ${speciality}
+      SELECT COALESCE(SUM(total_seats), 0) as total FROM seat_matrix_entries WHERE speciality = ${speciality} AND program_id = ${progId}
     `);
     const newTotal = Number((sumResult.rows[0] as Record<string, unknown>)?.["total"] ?? 0);
-    const [spec] = await db.select().from(specialitiesTable).where(eq(specialitiesTable.name, speciality));
-    if (spec) {
-      await db.update(specialitiesTable).set({ seats: newTotal }).where(eq(specialitiesTable.id, spec.id));
+    if (progId) {
+      const [spec] = await db.select().from(specialitiesTable).where(
+        and(eq(specialitiesTable.name, speciality), eq(specialitiesTable.programId, progId))
+      );
+      if (spec) {
+        await db.update(specialitiesTable).set({ seats: newTotal }).where(eq(specialitiesTable.id, spec.id));
+      }
     }
 
     res.json({ success: true, speciality, unitName, totalSeats: seats });
   }
 );
 
-// POST /seat-matrix/allocate — auto-called when candidate status → allocated
+// POST /seat-matrix/allocate
 router.post(
   "/seat-matrix/allocate",
   requireAuth,
   requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (req, res) => {
-    const { speciality, unitName, delta } = req.body as { speciality: string; unitName: string; delta: number };
+    const { speciality, unitName, delta, programId: pidRaw } = req.body as { speciality: string; unitName: string; delta: number; programId?: number };
     if (!speciality || !unitName) { res.status(400).json({ error: "speciality and unitName required" }); return; }
     const d = (delta ?? 1) > 0 ? 1 : -1;
+    let progId = pidRaw ? Number(pidRaw) : null;
+    if (!progId) {
+      const [p] = await db.select().from(programsTable).limit(1);
+      progId = p?.id ?? null;
+    }
     await db.execute(sql`
-      INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
-      VALUES (${speciality}, ${unitName}, 0, ${d > 0 ? 1 : 0})
-      ON CONFLICT (speciality, unit_name) DO UPDATE
+      INSERT INTO seat_matrix_entries (program_id, speciality, unit_name, total_seats, allocated_seats)
+      VALUES (${progId}, ${speciality}, ${unitName}, 0, ${d > 0 ? 1 : 0})
+      ON CONFLICT (program_id, speciality, unit_name) DO UPDATE
         SET allocated_seats = GREATEST(0, seat_matrix_entries.allocated_seats + ${d}), updated_at = NOW()
     `);
     res.json({ success: true });
@@ -235,34 +266,42 @@ router.post(
   requireAuth,
   requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (req, res) => {
-    const { name } = req.body as { name: string };
+    const { name, programId: pidRaw } = req.body as { name: string; programId?: number };
     if (!name?.trim()) { res.status(400).json({ error: "name required" }); return; }
+    if (!pidRaw) { res.status(400).json({ error: "programId required" }); return; }
     const speciality = name.trim();
+    const progId = Number(pidRaw);
 
-    const existing = await db.execute(sql`SELECT DISTINCT unit_name FROM seat_matrix_entries ORDER BY unit_name`);
+    const existing = await db.execute(sql`
+      SELECT DISTINCT unit_name FROM seat_matrix_entries WHERE program_id = ${progId} ORDER BY unit_name
+    `);
     const units = (existing.rows as { unit_name: string }[]).map((r) => r.unit_name);
     if (units.length === 0) {
-      res.status(400).json({ error: "No units defined yet — import the matrix first or add a unit column first." });
+      // Still allow adding a speciality even if no units yet — add empty row
+      const code = speciality.replace(/[^A-Z]/gi, "").toUpperCase().slice(0, 4);
+      await db.execute(sql`
+        INSERT INTO specialities (program_id, name, code, seats)
+        VALUES (${progId}, ${speciality}, ${code}, 0)
+        ON CONFLICT DO NOTHING
+      `);
+      res.json({ success: true, speciality, units: [] });
       return;
     }
 
     for (const unit of units) {
       await db.execute(sql`
-        INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
-        VALUES (${speciality}, ${unit}, 0, 0)
-        ON CONFLICT (speciality, unit_name) DO NOTHING
+        INSERT INTO seat_matrix_entries (program_id, speciality, unit_name, total_seats, allocated_seats)
+        VALUES (${progId}, ${speciality}, ${unit}, 0, 0)
+        ON CONFLICT (program_id, speciality, unit_name) DO NOTHING
       `);
     }
 
-    const [program] = await db.select().from(programsTable).limit(1);
-    if (program) {
-      const code = speciality.replace(/[^A-Z]/gi, "").toUpperCase().slice(0, 4);
-      await db.execute(sql`
-        INSERT INTO specialities (program_id, name, code, seats)
-        VALUES (${program.id}, ${speciality}, ${code}, 0)
-        ON CONFLICT DO NOTHING
-      `);
-    }
+    const code = speciality.replace(/[^A-Z]/gi, "").toUpperCase().slice(0, 4);
+    await db.execute(sql`
+      INSERT INTO specialities (program_id, name, code, seats)
+      VALUES (${progId}, ${speciality}, ${code}, 0)
+      ON CONFLICT DO NOTHING
+    `);
 
     res.json({ success: true, speciality, units });
   }
@@ -274,22 +313,22 @@ router.post(
   requireAuth,
   requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (req, res) => {
-    const { name } = req.body as { name: string };
+    const { name, programId: pidRaw } = req.body as { name: string; programId?: number };
     if (!name?.trim()) { res.status(400).json({ error: "name required" }); return; }
+    if (!pidRaw) { res.status(400).json({ error: "programId required" }); return; }
     const unitName = name.trim();
+    const progId = Number(pidRaw);
 
-    const existing = await db.execute(sql`SELECT DISTINCT speciality FROM seat_matrix_entries ORDER BY speciality`);
+    const existing = await db.execute(sql`
+      SELECT DISTINCT speciality FROM seat_matrix_entries WHERE program_id = ${progId} ORDER BY speciality
+    `);
     const specialities = (existing.rows as { speciality: string }[]).map((r) => r.speciality);
-    if (specialities.length === 0) {
-      res.status(400).json({ error: "No specialities defined yet — import the matrix first or add a speciality row first." });
-      return;
-    }
 
     for (const spec of specialities) {
       await db.execute(sql`
-        INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
-        VALUES (${spec}, ${unitName}, 0, 0)
-        ON CONFLICT (speciality, unit_name) DO NOTHING
+        INSERT INTO seat_matrix_entries (program_id, speciality, unit_name, total_seats, allocated_seats)
+        VALUES (${progId}, ${spec}, ${unitName}, 0, 0)
+        ON CONFLICT (program_id, speciality, unit_name) DO NOTHING
       `);
     }
 
@@ -297,33 +336,58 @@ router.post(
   }
 );
 
-// DELETE /seat-matrix/speciality/:name — remove a speciality row
+// DELETE /seat-matrix/speciality/:name
 router.delete(
   "/seat-matrix/speciality/:name",
   requireAuth,
   requireRole("super_admin", "program_admin", "central_exam_coordinator"),
   async (req, res) => {
     const name = decodeURIComponent(req.params["name"] ?? "");
+    const programId = req.query["programId"] ? Number(req.query["programId"]) : null;
     if (!name) { res.status(400).json({ error: "name required" }); return; }
-    await db.execute(sql`DELETE FROM seat_matrix_entries WHERE speciality = ${name}`);
-    await db.execute(sql`DELETE FROM specialities WHERE name = ${name}`);
+    if (programId) {
+      await db.execute(sql`DELETE FROM seat_matrix_entries WHERE speciality = ${name} AND program_id = ${programId}`);
+      await db.execute(sql`DELETE FROM specialities WHERE name = ${name} AND program_id = ${programId}`);
+    } else {
+      await db.execute(sql`DELETE FROM seat_matrix_entries WHERE speciality = ${name}`);
+      await db.execute(sql`DELETE FROM specialities WHERE name = ${name}`);
+    }
     res.json({ success: true });
   }
 );
 
-// POST /seat-matrix/seed — seed Jul-26 matrix from the official data
+// DELETE /seat-matrix/unit/:name
+router.delete(
+  "/seat-matrix/unit/:name",
+  requireAuth,
+  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
+  async (req, res) => {
+    const name = decodeURIComponent(req.params["name"] ?? "");
+    const programId = req.query["programId"] ? Number(req.query["programId"]) : null;
+    if (!name) { res.status(400).json({ error: "name required" }); return; }
+    if (programId) {
+      await db.execute(sql`DELETE FROM seat_matrix_entries WHERE unit_name = ${name} AND program_id = ${programId}`);
+    } else {
+      await db.execute(sql`DELETE FROM seat_matrix_entries WHERE unit_name = ${name}`);
+    }
+    res.json({ success: true });
+  }
+);
+
+// POST /seat-matrix/seed — seed Jul-26 matrix for a given program
 router.post(
   "/seat-matrix/seed",
   requireAuth,
   requireRole("super_admin", "program_admin", "central_exam_coordinator"),
-  async (_req, res) => {
+  async (req, res) => {
+    const { programId: pidRaw } = req.body as { programId?: number };
+
     const UNITS = [
       "Anand", "Bangalore", "Coimbatore", "Guntur", "Hyderabad",
       "Indore", "Jaipur", "Kanpur", "Krishnankoil", "Ludhiana",
       "Panvel", "Shimoga", "Varanasi",
     ];
 
-    // Jul-26 fellowship seat matrix (verified: 66 total seats)
     const MATRIX: Record<string, Record<string, number>> = {
       "Cornea":                  { Bangalore:1, Coimbatore:1, Hyderabad:3, Jaipur:1, Shimoga:1 },
       "Glaucoma":                { Bangalore:1, Coimbatore:1, Hyderabad:2, Jaipur:1 },
@@ -335,51 +399,43 @@ router.post(
       "Vitreo Retina":           { Bangalore:3, Coimbatore:1, Hyderabad:2, Indore:1, Shimoga:1 },
     };
 
-    // Clean up any garbage entries (date-like speciality names from bad Excel parse)
+    let program;
+    if (pidRaw) {
+      [program] = await db.select().from(programsTable).where(eq(programsTable.id, Number(pidRaw)));
+    } else {
+      [program] = await db.select().from(programsTable).limit(1);
+    }
+    if (!program) { res.status(400).json({ error: "No program found. Please create a program first." }); return; }
+    const progId = program.id;
+
+    // Clean up garbage entries for this program
     await db.execute(sql`
       DELETE FROM seat_matrix_entries
-      WHERE speciality NOT IN (${sql.join(Object.keys(MATRIX).map((s) => sql`${s}`), sql`, `)})
+      WHERE program_id = ${progId}
+      AND speciality NOT IN (${sql.join(Object.keys(MATRIX).map((s) => sql`${s}`), sql`, `)})
     `);
-
-    const [program] = await db.select().from(programsTable).limit(1);
 
     for (const [speciality, unitSeats] of Object.entries(MATRIX)) {
       for (const unit of UNITS) {
         const totalSeats = unitSeats[unit] ?? 0;
         await db.execute(sql`
-          INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
-          VALUES (${speciality}, ${unit}, ${totalSeats}, 0)
-          ON CONFLICT (speciality, unit_name) DO UPDATE
+          INSERT INTO seat_matrix_entries (program_id, speciality, unit_name, total_seats, allocated_seats)
+          VALUES (${progId}, ${speciality}, ${unit}, ${totalSeats}, 0)
+          ON CONFLICT (program_id, speciality, unit_name) DO UPDATE
             SET total_seats = ${totalSeats}, updated_at = NOW()
         `);
       }
 
-      // Update specialities table — delete existing entry with this name, then insert
-      if (program) {
-        const total = Object.values(unitSeats).reduce((a, b) => a + b, 0);
-        const code = speciality.replace(/[^A-Z]/gi, "").toUpperCase().slice(0, 4);
-        await db.execute(sql`DELETE FROM specialities WHERE name = ${speciality}`);
-        await db.execute(sql`
-          INSERT INTO specialities (program_id, name, code, seats)
-          VALUES (${program.id}, ${speciality}, ${code}, ${total})
-        `);
-      }
+      const total = Object.values(unitSeats).reduce((a, b) => a + b, 0);
+      const code = speciality.replace(/[^A-Z]/gi, "").toUpperCase().slice(0, 4);
+      await db.execute(sql`DELETE FROM specialities WHERE name = ${speciality} AND program_id = ${progId}`);
+      await db.execute(sql`
+        INSERT INTO specialities (program_id, name, code, seats)
+        VALUES (${progId}, ${speciality}, ${code}, ${total})
+      `);
     }
 
-    res.json({ success: true, specialities: Object.keys(MATRIX).length, units: UNITS.length, total: 66 });
-  }
-);
-
-// DELETE /seat-matrix/unit/:name — remove a unit column
-router.delete(
-  "/seat-matrix/unit/:name",
-  requireAuth,
-  requireRole("super_admin", "program_admin", "central_exam_coordinator"),
-  async (req, res) => {
-    const name = decodeURIComponent(req.params["name"] ?? "");
-    if (!name) { res.status(400).json({ error: "name required" }); return; }
-    await db.execute(sql`DELETE FROM seat_matrix_entries WHERE unit_name = ${name}`);
-    res.json({ success: true });
+    res.json({ success: true, programId: progId, programName: program.name, specialities: Object.keys(MATRIX).length, units: UNITS.length, total: 66 });
   }
 );
 
