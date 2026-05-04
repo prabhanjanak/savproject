@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Search, UserPlus, Eye, FolderOpen, ExternalLink, Upload, Filter, ClipboardEdit, Trash2, Building2 } from "lucide-react";
+import { Search, UserPlus, Eye, FolderOpen, ExternalLink, Upload, Filter, ClipboardEdit, Trash2, Building2, CalendarDays, Info } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface CandidateDocument {
@@ -34,6 +34,19 @@ const statusColors: Record<string, string> = {
   waitlisted: "bg-purple-100 text-purple-800",
   allocated: "bg-emerald-100 text-emerald-800",
 };
+
+const INTERVIEW_SCHEDULE = [
+  { displayDate: "01 June 2026", category: "Posterior Segment", specialities: ["Vitreo Retina", "Medical Retina"], venue: "Bengaluru" },
+  { displayDate: "08 June 2026", category: "Anterior Segment", specialities: ["IOL Fellowship", "Cornea", "Glaucoma", "Oculoplasty", "Pediatric Ophthalmology", "Phaco Refractive"], venue: "Bengaluru" },
+];
+
+function getInterviewInfo(specializations: string[]) {
+  for (const spec of specializations) {
+    const slot = INTERVIEW_SCHEDULE.find((s) => s.specialities.includes(spec));
+    if (slot) return slot;
+  }
+  return null;
+}
 
 const DOC_LABELS: Record<string, string> = {
   LOR1: "LOR 1", LOR2: "LOR 2", PAYMENT: "Payment Proof", PHOTO: "Passport Photo",
@@ -158,9 +171,29 @@ export default function CandidatesPage() {
   });
 
   const updateStatus = useMutation({
-    mutationFn: ({ id, status }: { id: number; status: string }) =>
+    mutationFn: ({ id, status, candidate }: { id: number; status: string; candidate: Candidate }) =>
       api.patch<Candidate>(`/candidates/${id}`, { status }),
-    onSuccess: () => { toast({ title: "Status updated" }); qc.invalidateQueries({ queryKey: ["candidates"] }); },
+    onSuccess: (_data, vars) => {
+      const { status, candidate } = vars;
+      if (status === "approved") {
+        const info = getInterviewInfo(candidate.specializations);
+        toast({
+          title: "Status updated → Approved",
+          description: info
+            ? `Interview: ${info.displayDate} at ${info.venue} (${info.category})`
+            : "Status updated to approved",
+        });
+      } else if (status === "allocated") {
+        toast({
+          title: "Candidate allocated",
+          description: `${candidate.fullName} has been allocated. Seat matrix updated.`,
+        });
+      } else {
+        toast({ title: "Status updated" });
+      }
+      qc.invalidateQueries({ queryKey: ["candidates"] });
+      qc.invalidateQueries({ queryKey: ["seat-matrix"] });
+    },
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
@@ -387,14 +420,25 @@ export default function CandidatesPage() {
                       )}
                       <td className="px-4 py-3">
                         {canManage ? (
-                          <Select value={c.status} onValueChange={(v) => updateStatus.mutate({ id: c.id, status: v })}>
-                            <SelectTrigger className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              {["pending", "approved", "rejected", "interview_completed", "waitlisted", "allocated"].map((s) => (
-                                <SelectItem key={s} value={s}>{s.replace(/_/g, " ")}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          <div className="space-y-1">
+                            <Select value={c.status} onValueChange={(v) => updateStatus.mutate({ id: c.id, status: v, candidate: c })}>
+                              <SelectTrigger className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                {["pending", "approved", "rejected", "interview_completed", "waitlisted", "allocated"].map((s) => (
+                                  <SelectItem key={s} value={s}>{s.replace(/_/g, " ")}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            {(c.status === "approved" || c.status === "interview_completed") && (() => {
+                              const info = getInterviewInfo(c.specializations);
+                              return info ? (
+                                <div className="flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-400">
+                                  <CalendarDays className="h-2.5 w-2.5" />
+                                  <span>{info.displayDate}</span>
+                                </div>
+                              ) : null;
+                            })()}
+                          </div>
                         ) : (
                           <Badge className={statusColors[c.status] ?? ""} variant="secondary">
                             {c.status.replace(/_/g, " ")}
@@ -537,6 +581,20 @@ export default function CandidatesPage() {
                   </div>
                 </div>
               )}
+              {(() => {
+                const info = getInterviewInfo(viewCandidate.specializations);
+                if (!info) return null;
+                return (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/30 dark:border-emerald-800 p-3">
+                    <div className="flex items-center gap-2 mb-1">
+                      <CalendarDays className="h-4 w-4 text-emerald-600" />
+                      <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">Interview Schedule</span>
+                    </div>
+                    <p className="text-sm font-medium">{info.displayDate}</p>
+                    <p className="text-xs text-muted-foreground">{info.category} • {info.venue}</p>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </DialogContent>

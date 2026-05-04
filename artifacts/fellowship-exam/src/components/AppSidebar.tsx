@@ -23,6 +23,8 @@ import {
   UserCircle,
   Menu,
   X,
+  Grid3x3,
+  Trophy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -36,16 +38,16 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: "Dashboard",         href: "/",                  icon: LayoutDashboard, roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator", "doctor", "student"] },
   { label: "Programs",          href: "/programs",           icon: GraduationCap,   roles: ["super_admin", "program_admin"] },
-  { label: "Units",             href: "/units",              icon: Building2,        roles: ["super_admin", "program_admin", "unit_coordinator"] },
-  { label: "Users",             href: "/users",              icon: Users,            roles: ["super_admin", "central_exam_coordinator"] },
-  { label: "Application Forms", href: "/application-forms", icon: FormInput,        roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
-  { label: "Candidates",        href: "/candidates",         icon: ClipboardList,    roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator"] },
-  { label: "Exams",             href: "/exams",              icon: BookOpen,         roles: ["super_admin", "program_admin", "central_exam_coordinator", "student"] },
-  { label: "Interviews",        href: "/interviews",         icon: Stethoscope,      roles: ["super_admin", "program_admin", "central_exam_coordinator", "doctor"] },
-  { label: "Seat Matrix",       href: "/seat-matrix",        icon: BarChart3,        roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
-  { label: "Rankings",          href: "/rankings",           icon: BarChart3,        roles: ["super_admin", "program_admin"] },
-  { label: "Allocations",       href: "/allocations",        icon: Award,            roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
-  { label: "My Results",        href: "/results",            icon: FileText,         roles: ["student"] },
+  { label: "Units",             href: "/units",              icon: Building2,       roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator"] },
+  { label: "Users",             href: "/users",              icon: Users,           roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
+  { label: "Application Forms", href: "/application-forms", icon: FormInput,       roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
+  { label: "Candidates",        href: "/candidates",         icon: ClipboardList,   roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator"] },
+  { label: "Exams",             href: "/exams",              icon: BookOpen,        roles: ["super_admin", "program_admin", "central_exam_coordinator", "student"] },
+  { label: "Interviews",        href: "/interviews",         icon: Stethoscope,     roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator", "doctor"] },
+  { label: "Seat Matrix",       href: "/seat-matrix",        icon: Grid3x3,         roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator"] },
+  { label: "Rankings",          href: "/rankings",           icon: Trophy,          roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
+  { label: "Allocations",       href: "/allocations",        icon: Award,           roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
+  { label: "My Results",        href: "/results",            icon: FileText,        roles: ["student"] },
 ];
 
 const roleLabel: Record<string, string> = {
@@ -150,12 +152,8 @@ export default function AppSidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [location] = useLocation();
 
-  // Close drawer whenever the route changes
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location]);
+  useEffect(() => { setMobileOpen(false); }, [location]);
 
-  // Prevent body scroll while drawer is open
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
@@ -163,60 +161,28 @@ export default function AppSidebar() {
 
   return (
     <>
-      {/* ── Desktop sidebar (md and above) ──────────────────────────────── */}
       <aside className="hidden md:flex flex-col w-64 min-h-screen bg-sidebar border-r border-sidebar-border flex-shrink-0">
         <SidebarContent />
       </aside>
 
-      {/* ── Mobile top bar (visible below md) ───────────────────────────── */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-40 flex items-center gap-3 px-4 h-14 bg-sidebar border-b border-sidebar-border shadow-sm">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-9 w-9 p-0 text-sidebar-foreground hover:bg-sidebar-accent flex-shrink-0"
-          onClick={() => setMobileOpen(true)}
-          aria-label="Open menu"
-        >
+        <Button variant="ghost" size="sm" className="h-9 w-9 p-0 text-sidebar-foreground hover:bg-sidebar-accent flex-shrink-0" onClick={() => setMobileOpen(true)} aria-label="Open menu">
           <Menu className="h-5 w-5" />
         </Button>
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <img
-            src={logoUrl}
-            alt="SAV"
-            className="h-7 w-7 rounded object-contain bg-white p-0.5 flex-shrink-0"
-          />
-          <span className="text-sm font-bold text-sidebar-foreground truncate">
-            Sankara Academy of Vision
-          </span>
+          <img src={logoUrl} alt="SAV" className="h-7 w-7 rounded object-contain bg-white p-0.5 flex-shrink-0" />
+          <span className="text-sm font-bold text-sidebar-foreground truncate">Sankara Academy of Vision</span>
         </div>
       </div>
 
-      {/* ── Overlay backdrop ─────────────────────────────────────────────── */}
       <div
-        className={cn(
-          "md:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity duration-300",
-          mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
-        )}
+        className={cn("md:hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity duration-300", mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none")}
         onClick={() => setMobileOpen(false)}
       />
 
-      {/* ── Slide-in drawer ──────────────────────────────────────────────── */}
-      <aside
-        className={cn(
-          "md:hidden fixed top-0 left-0 z-50 h-full w-72 bg-sidebar border-r border-sidebar-border shadow-2xl",
-          "transition-transform duration-300 ease-in-out",
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        )}
-      >
-        {/* Close button inside drawer */}
+      <aside className={cn("md:hidden fixed top-0 left-0 z-50 h-full w-72 bg-sidebar border-r border-sidebar-border shadow-2xl", "transition-transform duration-300 ease-in-out", mobileOpen ? "translate-x-0" : "-translate-x-full")}>
         <div className="absolute top-3 right-3 z-10">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0 text-sidebar-foreground/70 hover:bg-sidebar-accent"
-            onClick={() => setMobileOpen(false)}
-            aria-label="Close menu"
-          >
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-sidebar-foreground/70 hover:bg-sidebar-accent" onClick={() => setMobileOpen(false)} aria-label="Close menu">
             <X className="h-4 w-4" />
           </Button>
         </div>

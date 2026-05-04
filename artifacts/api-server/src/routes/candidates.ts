@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { eq, desc } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   db,
   candidatesTable,
@@ -194,10 +195,41 @@ router.patch("/candidates/:candidateId", requireAuth, requireRole("super_admin",
   const allowed = ["status", "fullName", "phone", "dateOfBirth", "gender", "qualification", "collegeName", "address", "unitId"];
   const update: Record<string, unknown> = {};
   for (const k of allowed) { if (body[k] !== undefined) update[k] = body[k]; }
+
+  // Get current state before update for allocation tracking
+  const [before] = await db.select().from(candidatesTable).where(eq(candidatesTable.id, id));
+  if (!before) { res.status(404).json({ error: "Not found" }); return; }
+
   const [updated] = await db.update(candidatesTable).set(update).where(eq(candidatesTable.id, id)).returning();
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
-  const units = await db.select().from(unitsTable);
-  const unit = updated.unitId ? units.find((u) => u.id === updated.unitId) : null;
+
+  // Track seat matrix: increment on → allocated, decrement on allocated →
+  const oldStatus = before.status;
+  const newStatus = updated.status;
+  if (newStatus !== oldStatus && (newStatus === "allocated" || oldStatus === "allocated")) {
+    const delta = newStatus === "allocated" ? 1 : -1;
+    const allUnits = await db.select().from(unitsTable);
+    const unitObj = updated.unitId ? allUnits.find((u) => u.id === updated.unitId) : null;
+    const unitName = unitObj?.name ?? null;
+    const prefs = await db.select().from(candidatePreferencesTable).where(eq(candidatePreferencesTable.candidateId, id));
+    const firstPref = prefs.sort((a, b) => a.preferenceOrder - b.preferenceOrder)[0];
+    let specialityName: string | null = null;
+    if (firstPref) {
+      const [spec] = await db.select().from(specialitiesTable).where(eq(specialitiesTable.id, firstPref.specialityId));
+      specialityName = spec?.name ?? null;
+    }
+    if (unitName && specialityName) {
+      await db.execute(sql`
+        INSERT INTO seat_matrix_entries (speciality, unit_name, total_seats, allocated_seats)
+        VALUES (${specialityName}, ${unitName}, 0, ${delta > 0 ? 1 : 0})
+        ON CONFLICT (speciality, unit_name) DO UPDATE
+          SET allocated_seats = GREATEST(0, seat_matrix_entries.allocated_seats + ${delta}), updated_at = NOW()
+      `);
+    }
+  }
+
+  const allUnits = await db.select().from(unitsTable);
+  const unit = updated.unitId ? allUnits.find((u) => u.id === updated.unitId) : null;
   res.json({ id: updated.id, candidateCode: updated.candidateCode, fullName: updated.fullName, email: updated.email, phone: updated.phone, unitId: updated.unitId, unitName: unit?.name ?? null, status: updated.status });
 });
 

@@ -27,6 +27,20 @@ async function runStartupFixes() {
   await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS gender TEXT`);
   await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_seed TEXT`);
 
+  // Migration: create seat_matrix_entries table
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS seat_matrix_entries (
+      id SERIAL PRIMARY KEY,
+      speciality TEXT NOT NULL,
+      unit_name TEXT NOT NULL,
+      total_seats INTEGER NOT NULL DEFAULT 0,
+      allocated_seats INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE(speciality, unit_name)
+    )
+  `);
+
   // Fix 1: correct old placeholder email → canonical super admin email + password
   const [oldEmail] = await db.select().from(usersTable).where(eq(usersTable.email, "admin@sankaraeye.com"));
   if (oldEmail) {
