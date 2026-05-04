@@ -36,9 +36,21 @@ async function runStartupFixes() {
       total_seats INTEGER NOT NULL DEFAULT 0,
       allocated_seats INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE(speciality, unit_name)
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `);
+  // Migration: add program_id column to seat_matrix_entries
+  await db.execute(sql`ALTER TABLE seat_matrix_entries ADD COLUMN IF NOT EXISTS program_id INTEGER REFERENCES programs(id)`);
+  await db.execute(sql`ALTER TABLE seat_matrix_entries DROP CONSTRAINT IF EXISTS seat_matrix_entries_speciality_unit_name_key`);
+  await db.execute(sql`
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'seat_matrix_entries_prog_spec_unit_key') THEN
+        ALTER TABLE seat_matrix_entries ADD CONSTRAINT seat_matrix_entries_prog_spec_unit_key UNIQUE (program_id, speciality, unit_name);
+      END IF;
+    END $$
+  `);
+  await db.execute(sql`
+    UPDATE seat_matrix_entries SET program_id = (SELECT id FROM programs ORDER BY id LIMIT 1) WHERE program_id IS NULL
   `);
 
   // Migration: create payment_settings table
