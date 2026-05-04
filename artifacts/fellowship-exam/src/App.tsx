@@ -21,6 +21,7 @@ import ResultsPage from "@/pages/ResultsPage";
 import ApplicationFormsPage from "@/pages/ApplicationFormsPage";
 import UnitsPage from "@/pages/UnitsPage";
 import SeatMatrixPage from "@/pages/SeatMatrixPage";
+import PaymentsPage from "@/pages/PaymentsPage";
 import ApplyPage from "@/pages/ApplyPage";
 import NotFound from "@/pages/not-found";
 import { Loader2 } from "lucide-react";
@@ -66,6 +67,7 @@ function AppRouter() {
             <Route path="/application-forms" component={ApplicationFormsPage} />
             <Route path="/units" component={UnitsPage} />
             <Route path="/seat-matrix" component={SeatMatrixPage} />
+            <Route path="/payments" component={PaymentsPage} />
             <Route path="/profile" component={ProfilePage} />
             <Route path="/results" component={ResultsPage} />
             <Route component={NotFound} />
@@ -78,7 +80,8 @@ function AppRouter() {
 
 function App() {
   // Public apply route — render outside auth entirely
-  const applyMatch = window.location.pathname.match(/^\/apply\/([^/?#]+)/);
+  // pathname may be /apply/TOKEN or /admin/apply/TOKEN depending on base
+  const applyMatch = window.location.pathname.match(/\/apply\/([^/?#]+)/);
   if (applyMatch) {
     const token = applyMatch[1]!;
     return (

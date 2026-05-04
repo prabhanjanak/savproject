@@ -41,6 +41,23 @@ async function runStartupFixes() {
     )
   `);
 
+  // Migration: create payment_settings table
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS payment_settings (
+      id SERIAL PRIMARY KEY,
+      program_id INTEGER,
+      razorpay_key_id TEXT,
+      razorpay_key_secret TEXT,
+      amount INTEGER NOT NULL DEFAULT 275000,
+      currency TEXT NOT NULL DEFAULT 'INR',
+      description TEXT NOT NULL DEFAULT 'Fellowship Application Fee',
+      mode TEXT NOT NULL DEFAULT 'test',
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
   // Fix 1: correct old placeholder email → canonical super admin email + password
   const [oldEmail] = await db.select().from(usersTable).where(eq(usersTable.email, "admin@sankaraeye.com"));
   if (oldEmail) {

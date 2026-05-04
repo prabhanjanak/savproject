@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { eq, desc } from "drizzle-orm";
-import { db, applicationFormsTable, applicationSubmissionsTable, programsTable, candidatesTable, candidatePreferencesTable, specialitiesTable } from "@workspace/db";
+import { db, applicationFormsTable, applicationSubmissionsTable, programsTable, candidatesTable, candidatePreferencesTable, specialitiesTable, paymentSettingsTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middleware/auth";
 import * as XLSX from "xlsx";
 
@@ -275,13 +275,29 @@ router.get("/apply/:token", async (req, res) => {
   res.json({ ...form, programName: program?.name ?? null });
 });
 
-// Public: Razorpay payment config
-router.get("/apply/:token/payment-config", async (_req, res) => {
-  const keyId = process.env["RAZORPAY_KEY_ID"];
-  if (!keyId) {
-    return res.json({ mock: true, amount: 100000, currency: "INR" });
+// Public: payment config — reads from payment_settings table
+router.get("/apply/:token/payment-config", async (req, res) => {
+  const [form] = await db.select().from(applicationFormsTable).where(eq(applicationFormsTable.token, req.params.token));
+  const programId = form?.programId ?? null;
+
+  const all = await db.select().from(paymentSettingsTable).where(eq(paymentSettingsTable.isActive, true));
+  const specific = programId ? all.find((s) => s.programId === programId) : null;
+  const global = all.find((s) => s.programId === null);
+  const setting = specific ?? global ?? null;
+
+  if (!setting) {
+    return res.json({ mock: true, amount: 275000, currency: "INR", description: "Fellowship Application Fee" });
   }
-  res.json({ mock: false, keyId, amount: 100000, currency: "INR" });
+
+  const hasCreds = !!(setting.razorpayKeyId && setting.razorpayKeySecret);
+  res.json({
+    mock: !hasCreds,
+    keyId: hasCreds ? setting.razorpayKeyId : undefined,
+    amount: setting.amount,
+    currency: setting.currency,
+    description: setting.description,
+    mode: setting.mode,
+  });
 });
 
 // Public: submit application

@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, CheckCircle2, AlertCircle, ChevronRight, ChevronLeft, CreditCard, User, GraduationCap, BookOpen, Shield } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, ChevronRight, ChevronLeft, CreditCard, User, GraduationCap, BookOpen, Shield, Info, Building2 } from "lucide-react";
 
 declare global {
   interface Window {
@@ -274,10 +274,41 @@ export default function ApplyPage({ token }: { token: string }) {
 
       <div className="max-w-2xl mx-auto px-4 py-8">
         {formInfo?.description && (
-          <Card className="mb-6 border-blue-100 bg-blue-50/50">
+          <Card className="mb-4 border-blue-100 bg-blue-50/50">
             <CardContent className="py-3 px-4 text-sm text-blue-800">{formInfo.description}</CardContent>
           </Card>
         )}
+
+        {/* Important Notices */}
+        <Card className="mb-6 border-amber-200 bg-amber-50/60">
+          <CardHeader className="pb-2 pt-4 px-4">
+            <CardTitle className="text-sm font-bold text-amber-800 flex items-center gap-2">
+              <Info className="h-4 w-4 shrink-0" /> Important Notices — Please Read Before Filling the Form
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-4">
+            <ol className="space-y-2 text-xs text-amber-900 list-decimal list-outside ml-4">
+              <li>More than one sub-specialty candidates are requested to fill up the application form again with the required application fees.</li>
+              <li>Kindly carry your basic and post-graduate educational certificates, current valid medical registration licence, and passport-size photograph.</li>
+              <li>Selection process for the fellowship involves a <strong>written test (MCQ pattern)</strong> and an <strong>interview</strong>.</li>
+              <li>
+                Application fee of <strong>Rs.2750/-</strong> can be paid <strong>only through online transfer</strong> to the corporate bank account of{" "}
+                <strong>"Sankara Academy of Vision"</strong>:
+                <div className="mt-1.5 ml-2 space-y-0.5 font-mono text-[11px] bg-white/70 rounded p-2 border border-amber-200">
+                  <p>Account No: <strong>50100004642084</strong></p>
+                  <p>Bank: HDFC Bank, Saravanampatti Branch, Coimbatore</p>
+                  <p>IFSC Code: <strong>HDFC0002231</strong></p>
+                  <p>Modes: Google Pay / PhonePe / Paytm / RTGS / NEFT</p>
+                </div>
+              </li>
+              <li>The age limit of the applicant is <strong>35 years</strong>. Those beyond 35 years and those awaiting PG results are <strong>not eligible</strong> to apply.</li>
+              <li>Applicants who are under <strong>Government bond or Compulsory Rural Service</strong> will have to submit a 'No Objection Certificate' during the time of examination.</li>
+              <li>All selected fellows will need to submit <strong>NOC from their State Medical Council</strong>, which is mandatory for Fellowship induction — without which joining will not be permitted.</li>
+              <li><strong>Two Letters of Recommendation</strong> are required to be uploaded in the last page of the Application form.</li>
+              <li>The <strong>receipt of online payment</strong> (screenshot) should be enclosed to the application form at the option enabled.</li>
+            </ol>
+          </CardContent>
+        </Card>
 
         <StepIndicator step={step} />
 
@@ -497,22 +528,54 @@ export default function ApplyPage({ token }: { token: string }) {
         {/* Step 3 – Payment */}
         {step === 3 && (
           <div className="space-y-4">
+            {/* Bank Transfer Details */}
+            <Card className="border-blue-200 bg-blue-50/50">
+              <CardHeader className="pb-2 pt-4 px-4">
+                <CardTitle className="text-sm font-bold text-blue-800 flex items-center gap-2">
+                  <Building2 className="h-4 w-4 shrink-0" /> Bank Transfer Details
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="px-4 pb-4 space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {[
+                    ["Account Name", "Sankara Academy of Vision"],
+                    ["Account Number", "50100004642084"],
+                    ["Bank & Branch", "HDFC Bank, Saravanampatti Branch, Coimbatore"],
+                    ["IFSC Code", "HDFC0002231"],
+                  ].map(([label, value]) => (
+                    <div key={label} className="bg-white/70 rounded p-2 border border-blue-100">
+                      <p className="text-muted-foreground font-medium">{label}</p>
+                      <p className="font-bold text-blue-900 font-mono">{value}</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-blue-800 bg-blue-100 rounded p-2">
+                  <strong>Accepted modes:</strong> Google Pay · PhonePe · Paytm · RTGS · NEFT
+                </p>
+                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
+                  After payment, upload the <strong>payment screenshot</strong> below as proof of payment.
+                </p>
+              </CardContent>
+            </Card>
+
             <Card>
               <CardHeader><CardTitle className="text-base flex items-center gap-2"><CreditCard className="h-4 w-4" /> Application Fee Payment</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 <div className="rounded-lg border bg-muted/30 p-4 flex items-center justify-between">
                   <div>
-                    <p className="font-semibold">Fellowship Application Fee</p>
+                    <p className="font-semibold">{paymentConfig?.description ?? "Fellowship Application Fee"}</p>
                     <p className="text-sm text-muted-foreground">Non-refundable processing fee</p>
                   </div>
-                  <p className="text-2xl font-bold text-primary">₹1,000</p>
+                  <p className="text-2xl font-bold text-primary">
+                    ₹{((paymentConfig?.amount ?? 275000) / 100).toLocaleString("en-IN")}
+                  </p>
                 </div>
 
                 {paymentDone ? (
                   <div className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 p-4">
                     <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
                     <div>
-                      <p className="font-semibold text-green-800 text-sm">Payment Successful</p>
+                      <p className="font-semibold text-green-800 text-sm">Payment Confirmed</p>
                       <p className="text-xs text-green-700">Reference: {paymentId}</p>
                     </div>
                   </div>
@@ -527,7 +590,9 @@ export default function ApplyPage({ token }: { token: string }) {
                       <><Loader2 className="h-4 w-4 animate-spin" /> Processing…</>
                     ) : (
                       <><CreditCard className="h-4 w-4" />
-                        {paymentConfig?.mock ? "Simulate Payment (Test Mode)" : "Pay ₹1,000 via Razorpay"}
+                        {paymentConfig?.mock
+                          ? `Confirm Payment — ₹${((paymentConfig?.amount ?? 275000) / 100).toLocaleString("en-IN")} (Simulation)`
+                          : `Pay ₹${((paymentConfig?.amount ?? 275000) / 100).toLocaleString("en-IN")} via Razorpay`}
                       </>
                     )}
                   </Button>
@@ -535,7 +600,7 @@ export default function ApplyPage({ token }: { token: string }) {
 
                 {paymentConfig?.mock && (
                   <p className="text-xs text-center text-muted-foreground">
-                    ⚠️ Test mode — no real payment will be charged
+                    ⚠️ Simulation mode — please use bank transfer and upload screenshot below
                   </p>
                 )}
               </CardContent>

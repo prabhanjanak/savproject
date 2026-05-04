@@ -25,6 +25,7 @@ import {
   X,
   Grid3x3,
   Trophy,
+  CreditCard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -47,6 +48,7 @@ const navItems: NavItem[] = [
   { label: "Seat Matrix",       href: "/seat-matrix",        icon: Grid3x3,         roles: ["super_admin", "program_admin", "central_exam_coordinator", "unit_coordinator"] },
   { label: "Rankings",          href: "/rankings",           icon: Trophy,          roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
   { label: "Allocations",       href: "/allocations",        icon: Award,           roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
+  { label: "Payments",          href: "/payments",           icon: CreditCard,      roles: ["super_admin", "program_admin", "central_exam_coordinator"] },
   { label: "My Results",        href: "/results",            icon: FileText,        roles: ["student"] },
 ];
 
