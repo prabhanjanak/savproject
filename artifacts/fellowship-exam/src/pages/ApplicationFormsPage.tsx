@@ -19,7 +19,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 
 function DocValue({ label, url }: { label: string; url: string | null }) {
-  if (!url) {
+  // Treat null, empty string, and the legacy "nil" sentinel as absent
+  if (!url || url === "nil" || url === "null") {
     return <span className="text-xs text-muted-foreground">Not provided</span>;
   }
 
